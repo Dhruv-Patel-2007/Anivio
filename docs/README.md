@@ -1,5 +1,7 @@
 # Anivio — Documentation Index
 
+New teammates can start with the [project context and handover](../CONTEXT.md) for the current implementation, setup options and open work.
+
 > **Single Source of Truth (SSOT) Architecture**  
 > Status: Implementation in progress · 16 December 2026
 

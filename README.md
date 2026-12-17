@@ -1,5 +1,7 @@
 # Anivio
 
+[Team handover and implementation status](CONTEXT.md) covers local setup, the demo, feature ownership, verified integrations and remaining release checks.
+
 **Where anime discovery meets community discussion.**
 
 ## Ice release preparation
