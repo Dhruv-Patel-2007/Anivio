@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import { createPortal } from "react-dom";
 import { useRef, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -139,7 +139,10 @@ export function Watch({
       </button>
       {!entry && error && <small role="alert">{error}</small>}
       {entry && (
-        <dialog ref={modal} aria-label={show.title}>
+        <dialog
+          ref={modal}
+          aria-label={"Edit watchlist entry for " + show.title}
+        >
           <button
             className="close"
             aria-label="Close"

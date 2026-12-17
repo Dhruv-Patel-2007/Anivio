@@ -1,4 +1,4 @@
-﻿:root {
+:root {
   --surface-0: #080b14;
   --surface-1: #0f172a;
   --surface-2: #16203a;
@@ -642,6 +642,18 @@ footer {
 @media (max-width: 639px) {
   .grid {
     --cols: 2;
+  }
+}
+@media (max-width: 480px) {
+  .filters label {
+    padding-left: 0;
+  }
+  .filters label svg {
+    display: none;
+  }
+  .filters select {
+    font-size: 12px;
+    padding: 8px 6px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

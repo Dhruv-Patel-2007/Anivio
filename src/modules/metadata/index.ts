@@ -193,6 +193,30 @@ async function load(key: string): Promise<Result> {
     notice: "Fall 2026 seasonal sample · Tenrai / MyAnimeList",
   };
 }
+export const PAGE_SIZE = 25;
+const SEASON_ORDER = ["fall", "summer", "spring", "winter"] as const;
+export function seasonOptions(): string[] {
+  if (demo && process.env.LIVE_METADATA !== "true") {
+    return [
+      ...new Set(
+        sample
+          .filter((x) => x.year && x.season)
+          .map((x) => `${x.year}-${x.season}`),
+      ),
+    ].sort((a, b) => {
+      const [ya, sa] = a.split("-");
+      const [yb, sb] = b.split("-");
+      if (ya !== yb) return Number(yb) - Number(ya);
+      return (
+        SEASON_ORDER.indexOf(sa as (typeof SEASON_ORDER)[number]) -
+        SEASON_ORDER.indexOf(sb as (typeof SEASON_ORDER)[number])
+      );
+    });
+  }
+  const currentYear = new Date().getUTCFullYear();
+  const years = Array.from({ length: 12 }, (_, i) => currentYear + 1 - i);
+  return years.flatMap((y) => SEASON_ORDER.map((t) => `${y}-${t}`));
+}
 export function catalog(key: string) {
   if (!pending.has(key))
     pending.set(
