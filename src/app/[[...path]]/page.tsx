@@ -873,13 +873,14 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
         .forEach((a, i) => ranked.set(a.id, (page - 1) * PAGE_SIZE + i + 1));
     }
     const seasons = seasonOptions();
-    if (
-      /^\d{4}-(winter|spring|summer|fall)$/.test(season) &&
-      !seasons.includes(season)
-    )
-      seasons.unshift(season);
+    const validSeason = /^\d{4}-(winter|spring|summer|fall)$/.test(season);
+    if (validSeason && !seasons.includes(season)) seasons.unshift(season);
     const clearHref =
-      search && query ? url + "?q=" + encodeURIComponent(query) : url;
+      search && query
+        ? url + "?q=" + encodeURIComponent(query)
+        : !search && !top && validSeason
+          ? url + "?season=" + encodeURIComponent(season)
+          : url;
     const results = data.items
       .filter(
         (a) =>
@@ -1032,9 +1033,10 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
                   ← Previous page ·{" "}
                 </a>
               )}
-              {!data.notice && data.items.length > 0 && (
-                <a href={link({ page: String(page + 1) })}>Next page → · </a>
-              )}
+              {!data.notice &&
+                (data.hasNext ?? data.items.length >= PAGE_SIZE) && (
+                  <a href={link({ page: String(page + 1) })}>Next page → · </a>
+                )}
               {data.notice || data.source} ·{" "}
               <a href="https://myanimelist.net">MyAnimeList ↗</a>
             </p>

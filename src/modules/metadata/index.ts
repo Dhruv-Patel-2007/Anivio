@@ -22,7 +22,12 @@ export type Show = {
 };
 
 const pending = new Map<string, Promise<Result>>();
-type Result = { items: Show[]; source: string; notice?: string };
+type Result = {
+  items: Show[];
+  source: string;
+  notice?: string;
+  hasNext?: boolean;
+};
 const normalize = (x: any): Show => ({
   id: x.mal_id,
   title: x.title_english || x.title,
@@ -123,13 +128,19 @@ async function upstream(key: string) {
     return { source: "Tenrai", items: [], missing: true };
   }
   if (!res.ok) throw Error();
-  let data = (await res.json()).data;
+  const payload = await res.json();
+  const data = payload.data;
+  const hasNext =
+    typeof payload.pagination?.has_next_page === "boolean"
+      ? payload.pagination.has_next_page
+      : undefined;
   return {
     source: "Tenrai",
     items: [data]
       .flat()
       .filter((x) => safeTitle(x, kind === "show" ? Number(val) : undefined))
       .map(normalize),
+    ...(hasNext !== undefined ? { hasNext } : {}),
   };
 }
 async function load(key: string): Promise<Result> {
@@ -200,7 +211,12 @@ export function seasonOptions(): string[] {
     return [
       ...new Set(
         sample
-          .filter((x) => x.year && x.season)
+          .filter(
+            (x) =>
+              x.year &&
+              x.season &&
+              SEASON_ORDER.includes(x.season as (typeof SEASON_ORDER)[number]),
+          )
           .map((x) => `${x.year}-${x.season}`),
       ),
     ].sort((a, b) => {
