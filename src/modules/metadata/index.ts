@@ -70,7 +70,9 @@ async function request(url: string) {
   }
   throw Error("Metadata unavailable");
 }
+const MAX_EPISODE_PAGES = 20;
 export async function episodes(id: number) {
+  if (!Number.isSafeInteger(id) || id <= 0) return [];
   const existing = await q(
     "select * from episodes where mal_id=$1 order by episode_number",
     id,
@@ -83,14 +85,28 @@ export async function episodes(id: number) {
     return existing;
   try {
     if (await redis?.get("tenrai:pause")) return existing;
-    const response = await request(
-      (process.env.TENRAI_BASE_URL || "https://api.tenrai.org/v1") +
-        "/anime/" +
-        id +
-        "/episodes",
-    );
-    if (response.ok) {
-      const data = (await response.json()).data;
+    const base = process.env.TENRAI_BASE_URL || "https://api.tenrai.org/v1";
+    const collected = new Map<number, any>();
+    let complete = true;
+    for (let page = 1; page <= MAX_EPISODE_PAGES; page++) {
+      const response = await request(
+        base + "/anime/" + id + "/episodes?page=" + page,
+      );
+      if (!response.ok) {
+        complete = false;
+        break;
+      }
+      const payload = await response.json();
+      const rows = Array.isArray(payload.data) ? payload.data : [];
+      for (const ep of rows) {
+        const num = ep?.mal_id;
+        if (Number.isSafeInteger(num) && num > 0 && !collected.has(num))
+          collected.set(num, ep);
+      }
+      if (!payload.pagination?.has_next_page || !rows.length) break;
+    }
+    const data = [...collected.values()];
+    if (data.length && (complete || !existing.length)) {
       await q(
         "insert into episodes(mal_id,episode_number,title,aired_at) select $1,mal_id,title,aired from jsonb_to_recordset($2::jsonb) as ep(mal_id int,title text,aired timestamptz) where mal_id>0 on conflict(mal_id,episode_number) do update set title=excluded.title,aired_at=excluded.aired_at,provider_fetched_at=now()",
         id,
