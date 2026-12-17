@@ -1,8 +1,8 @@
-﻿import { episodes } from "@/modules/metadata";
+import { episodes } from "@/modules/metadata";
 import { notFound, redirect } from "next/navigation";
 import { viewer } from "@/auth";
 import { q, demo, Row } from "@/lib/db";
-import { catalog, Show } from "@/modules/metadata";
+import { catalog, Show, PAGE_SIZE, seasonOptions } from "@/modules/metadata";
 import { act } from "@/modules/actions";
 import Pixel from "@/components/Pixel";
 import Sky from "@/components/Sky";
@@ -866,6 +866,21 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
               ? season
               : "now")) + (page > 1 ? "/" + page : ""),
     );
+    const ranked = new Map<number, number>();
+    if (top) {
+      [...data.items]
+        .sort((a, b) => (b.score || 0) - (a.score || 0))
+        .forEach((a, i) => ranked.set(a.id, (page - 1) * PAGE_SIZE + i + 1));
+    }
+    const seasons = seasonOptions();
+    const validSeason = /^\d{4}-(winter|spring|summer|fall)$/.test(season);
+    if (validSeason && !seasons.includes(season)) seasons.unshift(season);
+    const clearHref =
+      search && query
+        ? url + "?q=" + encodeURIComponent(query)
+        : !search && !top && validSeason
+          ? url + "?season=" + encodeURIComponent(season)
+          : url;
     const results = data.items
       .filter(
         (a) =>
@@ -930,20 +945,26 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
                       defaultValue={season}
                     >
                       <option value="now">Current season</option>
-                      {[2027, 2026, 2025].flatMap((y) =>
-                        ["fall", "summer", "spring", "winter"].map((t) => (
-                          <option key={t + y} value={y + "-" + t}>
+                      {seasons.map((value) => {
+                        const [y, t] = value.split("-");
+                        return (
+                          <option key={value} value={value}>
                             {t} {y}
                           </option>
-                        )),
-                      )}
+                        );
+                      })}
                     </select>
                   </label>
                 )}
                 <select name="genre" aria-label="Genre" defaultValue={s.genre}>
                   <option value="">All genres</option>
                   {options(
-                    [...new Set(data.items.flatMap((a) => a.genres))].sort(),
+                    [
+                      ...new Set([
+                        ...data.items.flatMap((a) => a.genres),
+                        ...(s.genre ? [s.genre] : []),
+                      ]),
+                    ].sort(),
                   )}
                 </select>
                 <select
@@ -970,13 +991,16 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
             </div>
             {!results.length && (
               <p>
-                No matching shows. <a href="/">Clear filters</a>
+                {data.items.length > 0
+                  ? "No matching shows on this page."
+                  : "No matching shows."}{" "}
+                <a href={clearHref}>Clear filters</a>
               </p>
             )}
             {top ? (
               results.map((a, i) => (
                 <div key={a.id} className="row">
-                  #{i + 1}
+                  #{ranked.get(a.id) ?? (page - 1) * PAGE_SIZE + i + 1}
                   <img width="56" src={a.image} alt="" />
                   <a href={"/anime/" + a.id}>
                     {a.title} · ★ {a.score}
@@ -1009,9 +1033,10 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
                   ← Previous page ·{" "}
                 </a>
               )}
-              {!data.notice && results.length > 0 && (
-                <a href={link({ page: String(page + 1) })}>Next page → · </a>
-              )}
+              {!data.notice &&
+                (data.hasNext ?? data.items.length >= PAGE_SIZE) && (
+                  <a href={link({ page: String(page + 1) })}>Next page → · </a>
+                )}
               {data.notice || data.source} ·{" "}
               <a href="https://myanimelist.net">MyAnimeList ↗</a>
             </p>

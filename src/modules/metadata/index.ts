@@ -22,7 +22,12 @@ export type Show = {
 };
 
 const pending = new Map<string, Promise<Result>>();
-type Result = { items: Show[]; source: string; notice?: string };
+type Result = {
+  items: Show[];
+  source: string;
+  notice?: string;
+  hasNext?: boolean;
+};
 const normalize = (x: any): Show => ({
   id: x.mal_id,
   title: x.title_english || x.title,
@@ -123,13 +128,19 @@ async function upstream(key: string) {
     return { source: "Tenrai", items: [], missing: true };
   }
   if (!res.ok) throw Error();
-  let data = (await res.json()).data;
+  const payload = await res.json();
+  const data = payload.data;
+  const hasNext =
+    typeof payload.pagination?.has_next_page === "boolean"
+      ? payload.pagination.has_next_page
+      : undefined;
   return {
     source: "Tenrai",
     items: [data]
       .flat()
       .filter((x) => safeTitle(x, kind === "show" ? Number(val) : undefined))
       .map(normalize),
+    ...(hasNext !== undefined ? { hasNext } : {}),
   };
 }
 async function load(key: string): Promise<Result> {
@@ -192,6 +203,35 @@ async function load(key: string): Promise<Result> {
     items: Number(key.split("/")[2]) > 1 ? [] : items,
     notice: "Fall 2026 seasonal sample · Tenrai / MyAnimeList",
   };
+}
+export const PAGE_SIZE = 25;
+const SEASON_ORDER = ["fall", "summer", "spring", "winter"] as const;
+export function seasonOptions(): string[] {
+  if (demo && process.env.LIVE_METADATA !== "true") {
+    return [
+      ...new Set(
+        sample
+          .filter(
+            (x) =>
+              x.year &&
+              x.season &&
+              SEASON_ORDER.includes(x.season as (typeof SEASON_ORDER)[number]),
+          )
+          .map((x) => `${x.year}-${x.season}`),
+      ),
+    ].sort((a, b) => {
+      const [ya, sa] = a.split("-");
+      const [yb, sb] = b.split("-");
+      if (ya !== yb) return Number(yb) - Number(ya);
+      return (
+        SEASON_ORDER.indexOf(sa as (typeof SEASON_ORDER)[number]) -
+        SEASON_ORDER.indexOf(sb as (typeof SEASON_ORDER)[number])
+      );
+    });
+  }
+  const currentYear = new Date().getUTCFullYear();
+  const years = Array.from({ length: 12 }, (_, i) => currentYear + 1 - i);
+  return years.flatMap((y) => SEASON_ORDER.map((t) => `${y}-${t}`));
 }
 export function catalog(key: string) {
   if (!pending.has(key))
