@@ -479,9 +479,11 @@ textarea {
   min-height: 160px;
   font: inherit;
 }
-.stack label input:not([type="checkbox"]) {
+.stack label input:not([type="checkbox"]),
+.stack label select {
   display: block;
   width: 100%;
+  margin-top: 6px;
 }
 input[type="checkbox"] {
   vertical-align: middle;
