@@ -1,12 +1,21 @@
 # Anivio — System Architecture, Technology Stack & Decision Records
 
 > **Single Source of Truth (SSOT) for Codebase Organization, Technology Rationale & Architecture Decision Records**  
-> Status: **LOCKED BASELINE (Version 1.0)**  
-> Last Updated: 12 November 2026
+> Status: Implementation in progress · 16 December 2026
+
+## Ice implementation notes
+
+The initial Next.js application dispatches pages in src/app/[[...path]]/page.tsx. Auth.js uses the Drizzle PostgreSQL adapter. SQL queries run through src/lib/db.ts with a development-only PGlite fallback. Client boundaries follow measured JavaScript budgets. The Ice shader and pixel glyphs are adapted from the supplied Mosaic template under MIT. The lockfile records installed versions. The dependency versions below are historical targets.
 
 This document defines the overarching technical architecture of the Anivio Anime Community Platform. It specifies the technology stack, target repository layout, module boundaries, component execution paradigms, formal Architecture Decision Records (`ADR-001` through `ADR-012`), and the Open Decisions Register.
 
 ---
+
+### Provider and runtime decisions
+
+[Tenrai terms](https://tenrai.org/terms) permit application caching subject to third-party rights and technical limits. Use the last successful snapshot with its timestamp on failure. The [AniList API terms](https://docs.anilist.co/guide/terms-of-use) disallow backup use and restrict competing trackers. AniList has been removed from the provider chain. Production never fills a failed response with the development sample.
+
+Production startup validates configuration in the Node instrumentation hook. Sentry receives route templates, error category and digest without raw request data. The editor downloads on demand. Redis coordinates per-key fetches and atomic rate limits. Missing Redis prevents new rate-limited operations while previously cached metadata remains available.
 
 ## 1. High-Level System Architecture
 
@@ -47,7 +56,7 @@ flowchart TD
 
     subgraph Upstream_APIs ["Upstream Providers"]
         MetaMod --> Tenrai["Tenrai API v1 (Primary)"]
-        MetaMod --> AniList["AniList GraphQL (Fallback)"]
+        MetaMod --> NeonPG
         AuthMod --> OAuthProviders["Google / Discord OAuth"]
         App_Router --> Sentry["Sentry Error Tracking"]
     end
@@ -69,7 +78,7 @@ flowchart TD
 | **Cache & Limits**| Upstash Redis| `1.34.x` | Distributed token bucket rate limiter and query cache | Node-cache (wiped on serverless cold starts) |
 | **Object Storage**| Cloudflare R2 | S3 API | Presigned direct uploads for post media; zero egress fees | AWS S3 (high egress fees), Vercel Blob |
 | **Metadata Engine**| Tenrai API v1| REST v1 | Primary anime discovery provider; MAL ID compatible | Jikan v4 (discontinued, aggressive 429 bans) |
-| **Metadata Backup**| AniList API | GraphQL v2 | Secondary fallback provider when Tenrai is down | Custom scraping (fragile, violates Terms of Service) |
+| **Metadata Backup**| PostgreSQL | 16+ | Last successful normalized response | Custom scraping (fragile, violates Terms of Service) |
 | **Validation** | Zod | `3.23.x` | Shared schemas validating form inputs and Server Action payloads| Yup, Joi |
 | **Post Editor** | Tiptap | `2.x` | Headless rich-text editor with restricted schema & custom tag node | Draft.js, Quill, raw Markdown textarea |
 | **Unit Testing** | Vitest | `2.x` | Unit tests for ranking math, path construction, Zod schemas | Jest (slower, complex ESM/TypeScript configuration) |
@@ -89,7 +98,7 @@ flowchart TD
 │   ├── PRODUCT_SPEC.md            # Product vision, requirements & user workflows
 │   ├── ARCHITECTURE.md            # Tech stack, repo layout, import rules & ADRs
 │   ├── BACKEND.md                 # PostgreSQL DDL, ltree functions, Server Actions & APIs
-│   ├── DESIGN.md                  # Tokens, typography, 30 components & 10 page specs
+│   ├── DESIGN.md                  # Tokens, typography, 32 components & 10 page specs
 │   ├── OPERATIONS.md              # Security controls, test suite, deployment & CI/CD
 │   └── DEVELOPMENT.md             # Milestones M0–M9, task boards & contributing standards
 ├── drizzle/                       # Numbered forward-only SQL migrations (0001–0010)
@@ -110,7 +119,7 @@ flowchart TD
 │   │   └── feedback/              # Skeleton, EmptyState, ErrorState, DegradedNotice
 │   ├── modules/                   # Domain business logic & data access
 │   │   ├── auth/                  # Sessions, onboarding helpers, role guards
-│   │   ├── metadata/              # Adapters (Tenrai/AniList), snapshots, token bucket
+│   │   ├── metadata/              # Adapters (Tenrai), snapshots, token bucket
 │   │   ├── communities/           # Schema, queries, actions, slug validation
 │   │   ├── discussions/           # Posts, comments (ltree), votes, ranking math
 │   │   ├── watchlist/             # Schema, queries, progress updates
@@ -132,12 +141,12 @@ flowchart TD
 
 To guarantee our performance budget (**First-load JS < 180 KB compressed**), Anivio enforces a **Server-First Component Policy**:
 - **Default**: Every component is a React Server Component (RSC), shipping 0 KB of client JavaScript.
-- **Client Islands (`'use client'`)**: Restricted strictly to 10 leaf interactive components:
+- **Client Islands (`'use client'`)**: Examples of interactive components within the route budget:
   1. `PostEditor.tsx`: Tiptap rich-text state and media dropzone.
   2. `VoteControl.tsx`: Immediate optimistic upvote/downvote feedback.
   3. `CommentComposer.tsx`: Controlled reply input and optimistic insert.
   4. `CommentNode.tsx`: Collapse/expand subtree toggle and inline reply form.
-  5. `SpoilerBlock.tsx`: Local reveal toggle without server round-trip.
+  5. `SpoilerBlock.tsx`: Explicit server reveal request.
   6. `SearchBox.tsx`: Debounced keyboard input and combobox focus trap.
   7. `AnimeHoverCard.tsx`: Floating UI portal and Escape dismissal.
   8. `WatchlistControl.tsx`: Interactive status selector and episode counter.
@@ -152,7 +161,7 @@ During source analysis of the two initial planning documents, four critical cont
 
 | # | Topic | Architecture Plan Recommendation | Build Planning Baseline (LOCKED) | Formal Resolution & Rationale |
 |---|---|---|---|---|
-| **CR-01** | Primary Anime Metadata Engine | Jikan REST API v4 | Tenrai API v1 as Primary, AniList as Fallback, PostgreSQL Snapshots | **Resolved to Tenrai + Snapshots**. Jikan v4 is unmaintained and experiences severe 429 IP bans. Tenrai provides active MAL-compatible endpoints. Snapshots ensure zero site downtime during outages. |
+| **CR-01** | Primary Anime Metadata Engine | Jikan REST API v4 | Tenrai API v1 as Primary, PostgreSQL Snapshots | **Resolved to Tenrai + Snapshots**. Jikan v4 is unmaintained and experiences severe 429 IP bans. Tenrai provides active MAL-compatible endpoints. Snapshots ensure zero site downtime during outages. |
 | **CR-02** | Caching Architecture | Next.js `cacheLife` around raw `fetch` | Three-layer caching: `'use cache'`, Redis token bucket, PostgreSQL snapshots | **Resolved to Three-Layer Model**. `cacheLife` alone cannot buffer external rate-limited APIs across serverless instances. Multi-layer isolates rendering, rate limits, and durability. |
 | **CR-03** | Comment Nesting Depth Cap | Up to 10 levels deep | Hard-capped at 8 levels via database constraint | **Resolved to 8 levels**. 10 levels causes unusable horizontal compression on 320px mobile screens. Enforced via `CHECK (depth BETWEEN 1 AND 8)`. |
 | **CR-04** | Real-Time Chat & WebSockets | Considered for real-time notifications | Strictly excluded from MVP scope | **Resolved to Strict Exclusion**. Stateful WebSocket servers dramatically increase hosting costs and moderation overhead. Asynchronous threaded comments scale cleanly. |
@@ -194,7 +203,7 @@ During source analysis of the two initial planning documents, four critical cont
 ### ADR-006: External Metadata Adapter with Snapshot Fallback
 - **Status**: `LOCKED`
 - **Context**: External anime APIs suffer from outages and rate limits.
-- **Decision**: Tenrai API v1 primary adapter + AniList fallback + automatic writing to `provider_snapshots` table.
+- **Decision**: Tenrai API v1 primary adapter + automatic writing to `provider_snapshots` table.
 - **Consequences**: Application renders cached snapshots with `DegradedNotice` during external provider downtime; zero 500 crashes.
 
 ### ADR-007: Algorithmic Ranking via Wilson Score and Hot Decay
@@ -231,7 +240,7 @@ During source analysis of the two initial planning documents, four critical cont
 - **Status**: `LOCKED`
 - **Context**: Need abuse correlation without retaining personally identifiable IP addresses indefinitely.
 - **Decision**: Hash IP addresses with a rotating monthly salt (`SHA256(ip + salt)`) in `audit_log` with a 30-day retention policy.
-- **Consequences**: Fully compliant with GDPR and modern privacy standards.
+- **Consequences**: Review data retention and disclosure before enabling additional telemetry.
 
 ---
 

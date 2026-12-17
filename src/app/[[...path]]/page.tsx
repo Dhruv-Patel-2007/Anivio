@@ -1,0 +1,1119 @@
+﻿import { episodes } from "@/modules/metadata";
+import { notFound, redirect } from "next/navigation";
+import { viewer } from "@/auth";
+import { q, demo, Row } from "@/lib/db";
+import { catalog, Show } from "@/modules/metadata";
+import { act } from "@/modules/actions";
+import Pixel from "@/components/Pixel";
+import Sky from "@/components/Sky";
+import {
+  SearchBox,
+  Watch,
+  Tag,
+  Spoiler,
+  Filters,
+  Poster,
+} from "@/components/Interactive";
+import {
+  Compass,
+  MessagesSquare,
+  Users,
+  Bookmark,
+  User,
+  Star,
+  CalendarDays,
+  ArrowUpRight,
+  Menu,
+  Bell,
+  SlidersHorizontal,
+} from "lucide-react";
+import { Document } from "@/components/Document";
+import { enabled } from "@/modules/media";
+import Upload from "@/components/Upload";
+import Editor from "@/components/LazyEditor";
+export const dynamic = "force-dynamic";
+type Params = {
+  params: Promise<{ path?: string[] }>;
+  searchParams: Promise<Record<string, string>>;
+};
+export async function generateMetadata({ params }: Params) {
+  const path = (await params).path || [];
+  const title =
+    path[0] === "anime"
+      ? (await catalog("show/" + Number(path[1]))).items[0]?.title
+      : path[0];
+  const canonical = new URL(
+    "/" + path.map(encodeURIComponent).join("/"),
+    process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
+  ).href;
+  return {
+    title: title ? title + " · Anivio" : "Anivio · Discover anime",
+    alternates: { canonical },
+    openGraph: { title: title || "Anivio", url: canonical },
+    robots: {
+      index:
+        !["auth", "mod", "me", "search", "notifications", "problem"].includes(
+          path[0],
+        ) && path[2] !== "watchlist",
+    },
+  };
+}
+const policies: Record<string, string> = {
+  about:
+    "Anivio connects seasonal anime, private tracking and community discussions. Anime information via Tenrai and MyAnimeList.",
+  guidelines:
+    "Keep discussions safe for work. Respect other fans, label spoilers and report harassment or spam.",
+  privacy:
+    "Your profile and discussions are public. Your watchlist is private. We store account and session details to sign you in. Posters load from external providers.",
+  terms:
+    "Share only content you have permission to publish. Follow community rules. Moderators may remove material that breaks these rules.",
+};
+export default async function Page({ params, searchParams }: Params) {
+  const path = (await params).path || [],
+    [section = "", key = "", sub = "", detail = ""] = path,
+    url = "/" + path.join("/"),
+    s = Object.fromEntries(
+      Object.entries(await searchParams).filter(
+        ([, v]) => typeof v === "string",
+      ),
+    );
+  const me = await viewer(),
+    uid = me?.id,
+    profile = me?.username
+      ? "/u/" + me.username
+      : "/auth/signin?back=" +
+        encodeURIComponent(section === "auth" ? "/" : url),
+    list = me?.username
+      ? profile + "/watchlist"
+      : "/auth/signin?back=/watchlist";
+  if (me && !me.username && url !== "/auth/onboarding")
+    redirect("/auth/onboarding?back=" + encodeURIComponent(url));
+  if (section === "watchlist") redirect(list);
+  const back = /^\/(?![\/\\])[^\\\s]*$/.test(s.back) ? s.back : "/";
+  const unread = uid
+    ? (
+        await q(
+          "select count(*)::int n from notifications n join visible_posts p on p.id=n.post_id where n.recipient=$1 and not seen",
+          uid,
+        )
+      )[0].n
+    : 0;
+  const watch = uid
+    ? await q("select * from watchlists where user_id=$1", uid)
+    : [];
+  const entry = (a: Show) => watch.find((w) => w.mal_id === a.id);
+  const nav = [
+    ["/", "Discover", Compass],
+    ["/feed", "Feed", MessagesSquare],
+    ["/communities", "Communities", Users],
+    ["/top", "Top Anime", Star],
+  ] as const;
+  const communities = await q(
+    "select c.*,m.role from communities c left join community_members m on m.community_id=c.id and m.user_id=$1 order by member_count desc,name",
+    uid || null,
+  );
+  const mod = (c?: Row) =>
+    me?.role === "admin" || ["moderator", "owner"].includes(c?.role ?? "");
+  const hidden = (op: string, id = "", kind = "post") => (
+    <>
+      <input type="hidden" name="op" value={op} />
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="kind" value={kind} />
+      <input
+        type="hidden"
+        name="back"
+        value={section === "auth" ? back : url}
+      />
+    </>
+  );
+  const button = (op: string, label: string, id = "", kind = "post") => (
+    <form action={act}>
+      {hidden(op, id, kind)}
+      <button>{label}</button>
+    </form>
+  );
+  const card = (a: Show) => (
+    <article key={a.id}>
+      <a href={"/anime/" + a.id}>
+        <div className="art">
+          <Poster show={a} />
+          <span className="score">
+            <Star size={14} fill="currentColor" />
+            {a.score?.toFixed(2) || "—"}
+          </span>
+        </div>
+        <h3>{a.title}</h3>
+      </a>
+      <small>
+        {a.format || "Anime"} · {a.episodes || "TBA"} ep · {a.genres[0]}
+      </small>
+      <Watch show={a} entry={entry(a)} compact />
+    </article>
+  );
+  const options = (items: string[]) =>
+    items.map((x) => <option key={x}>{x}</option>);
+  const link = (changes: Record<string, string>) =>
+    url + "?" + new URLSearchParams({ ...s, ...changes });
+  const actions = (r: Row, kind = "post") =>
+    r.author_id === uid ? (
+      button("remove", "Delete", r.id, kind)
+    ) : (
+      <>
+        <form action={act}>
+          {hidden("vote", r.id, kind)}
+          <button name="value" value="1" aria-label="Upvote">
+            ↑
+          </button>{" "}
+          {r.score}{" "}
+          <button name="value" value="-1" aria-label="Downvote">
+            ↓
+          </button>
+        </form>
+        <details>
+          <summary>Report</summary>
+          <form action={act}>
+            {hidden("report", r.id, kind)}
+            <select name="title" aria-label="Reason">
+              {options([
+                "spam",
+                "harassment",
+                "spoilers",
+                "off_topic",
+                "illegal",
+              ])}
+            </select>
+            <button>Send report</button>
+          </form>
+        </details>
+      </>
+    );
+  const posts = async (where = "true", args: any[] = [], limit = 30) => {
+    const order =
+      s.sort === "New"
+        ? "created_at"
+        : s.sort === "Best"
+          ? "wilson_lower"
+          : "hot_rank";
+    const paginate = limit === 30 && where !== "id=$1";
+    const cursor =
+      paginate &&
+      /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(s.after || "")
+        ? s.after
+        : null;
+    const tuple = "(p.pinned,p." + order + ",p.created_at,p.id)";
+    const boundary = cursor
+      ? " and " +
+        tuple +
+        " < (select pinned," +
+        order +
+        ",created_at,id from visible_posts where id=$" +
+        (args.length + 1) +
+        ")"
+      : "";
+    const rows = await q(
+      "select p.*, (select json_agg(m) from post_media m where m.post_id=p.id and not p.is_spoiler) media, (select json_agg(entity_id) from post_tags where post_id=p.id) tags from visible_posts p where " +
+        "(" +
+        where +
+        ")" +
+        boundary +
+        " order by pinned desc," +
+        order +
+        " desc,created_at desc,id desc limit " +
+        (paginate ? limit + 1 : limit),
+      ...args,
+      ...(cursor ? [cursor] : []),
+    );
+    if (!rows.length)
+      return (
+        <p>
+          No discussions yet. <a href="/communities">Explore communities →</a>
+        </p>
+      );
+    const shows = [...(await catalog("season/now")).items];
+    const missing = Array.from(
+      new Set(rows.flatMap((p) => (p.is_spoiler ? [] : p.tags || []))),
+    ).filter((id) => !shows.some((a) => a.id === id));
+    if (missing.length) {
+      const snapshots = await q(
+        "select distinct on (obj->>'id') obj from provider_snapshots,jsonb_array_elements(payload->'items') obj where obj->>'id' in (select jsonb_array_elements_text($1::jsonb)) order by obj->>'id',fetched_at desc",
+        JSON.stringify(missing),
+      );
+      shows.push(...snapshots.map((r) => r.obj));
+    }
+    const cards = rows.slice(0, limit).map((p) => {
+      const dest = "/c/" + p.slug + "/p/" + p.id,
+        c = communities.find((x) => x.id === p.community_id);
+      const tags = shows.filter((a) => p.tags?.includes(a.id));
+      return (
+        <section className="panel" key={p.id}>
+          <small>
+            <a href={"/c/" + p.slug}>c/{p.slug}</a> ·{" "}
+            <a href={"/u/" + p.username}>{p.username}</a> ·{" "}
+            {new Date(p.created_at).toLocaleDateString("en-GB")}{" "}
+            {p.pinned && " · Pinned"} {p.locked && " · Locked"}
+          </small>
+          <h2>
+            <a href={dest}>{p.title}</a>
+          </h2>
+          {p.is_spoiler ? (
+            <Spoiler kind="post" id={p.id} />
+          ) : (
+            <>
+              <div className="copy">
+                <Document
+                  block={
+                    dest === url && p.content?.type
+                      ? p.content
+                      : {
+                          type: "text",
+                          text:
+                            dest === url
+                              ? p.content_text
+                              : p.content_text.slice(0, 300),
+                        }
+                  }
+                  render={(text) =>
+                    text.split(/(@\[\d+\])/).map((t: string, i: number) => {
+                      const a = tags.find((x) => "@[" + x.id + "]" === t);
+                      return a ? <Tag key={i} show={a} entry={entry(a)} /> : t;
+                    })
+                  }
+                />
+              </div>
+              {tags
+                .filter((a) => !p.content_text.includes("@[" + a.id + "]"))
+                .map((a) => (
+                  <Tag key={a.id} show={a} entry={entry(a)} />
+                ))}
+            </>
+          )}
+          {p.media?.map((m: Row) => (
+            <img
+              style={{ maxWidth: "100%", height: "auto" }}
+              key={m.id}
+              width={m.width}
+              height={m.height}
+              alt={m.alt_text}
+              src={process.env.R2_PUBLIC_URL + "/" + m.storage_key}
+            />
+          ))}
+          <div className="line">
+            {actions(p)}
+            <a href={dest}>{p.comment_count} replies</a>
+            {(mod(c) || p.author_id === uid) && (
+              <a href={"/c/" + p.slug + "/submit?edit=" + p.id}>Edit</a>
+            )}
+            {mod(c) && (
+              <>
+                {button("lock", p.locked ? "Unlock" : "Lock", p.id)}
+                {button("pin", p.pinned ? "Unpin" : "Pin", p.id)}
+              </>
+            )}
+          </div>
+        </section>
+      );
+    });
+    return (
+      <>
+        {cards}
+        {paginate && rows.length > limit && (
+          <a className="row" href={link({ after: rows[limit - 1].id })}>
+            Next discussions →
+          </a>
+        )}
+      </>
+    );
+  };
+  const reply = (id: string, parent = "") => (
+    <form className="stack" action={act}>
+      {hidden("comment", id)}
+      <input type="hidden" name="parent" value={parent} />
+      <textarea
+        name="body"
+        aria-label="Reply text"
+        placeholder="Share your thoughts…"
+        required
+        maxLength={10000}
+      />
+      <div className="line">
+        <label>
+          <input type="checkbox" name="spoiler" /> Spoiler
+        </label>
+        <button className="primary">Reply</button>
+      </div>
+    </form>
+  );
+  async function thread(id: string) {
+    if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)) notFound();
+    const [p] = await q("select * from visible_posts where id=$1", id);
+    if (p && section === "c" && p.slug !== key) notFound();
+    const branch = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(
+      s.branch || "",
+    )
+      ? s.branch
+      : null;
+    const offset = Math.min(
+      100000,
+      Math.max(0, Math.trunc(Number(s.start) || 0)),
+    );
+    const rows = await q(
+      `with roots as (select id,path,depth,created_at from comments where post_id=$1 and parent_id is not distinct from $2::uuid order by created_at,id limit 51 offset $3),
+visible_roots as (select * from roots order by created_at,id limit 50)
+select c.id,c.parent_id,c.depth,v.username,v.author_id,v.score,v.is_spoiler,
+case when not v.is_spoiler then v.content end body,
+(select count(*)>50 from roots) more,
+c.depth=r.depth+2 and exists(select 1 from comments child where child.parent_id=c.id) deeper
+from visible_roots r join comments c on c.post_id=$1 and c.path <@ r.path and c.depth<=r.depth+2
+left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
+      id,
+      branch,
+      offset,
+    );
+    const children = new Map<string | null, Row[]>();
+    for (const r of rows) {
+      if (!children.has(r.parent_id)) children.set(r.parent_id, []);
+      children.get(r.parent_id)!.push(r);
+    }
+    function tree(parent: string | null): React.ReactNode {
+      return (
+        <ul>
+          {children.get(parent)?.map((r) => (
+            <li key={r.id}>
+              <details open>
+                <summary>{r.username || "[deleted]"}</summary>
+                {r.username && (
+                  <>
+                    {r.is_spoiler ? (
+                      <Spoiler id={r.id} kind="comment" />
+                    ) : (
+                      <p>{r.body}</p>
+                    )}
+                    <div className="line">
+                      {actions(r, "comment")}
+                      {r.depth < 8 && p && !p.locked && (
+                        <details>
+                          <summary>Reply</summary>
+                          {reply(id, r.id)}
+                        </details>
+                      )}
+                    </div>
+                  </>
+                )}
+                {r.deeper ? (
+                  <a className="row" href={link({ branch: r.id, start: "0" })}>
+                    Continue this thread →
+                  </a>
+                ) : (
+                  tree(r.id)
+                )}
+              </details>
+            </li>
+          ))}
+        </ul>
+      );
+    }
+    return (
+      <div className="reading">
+        {p ? await posts("id=$1", [id]) : <p>[Removed]</p>}
+        {p && !p.locked && reply(id)}
+        <h2>Conversation</h2>
+        {branch && <a href={url}>← Full discussion</a>}
+        {tree(branch)}
+        {rows[0]?.more && (
+          <a href={link({ start: String(offset + 50) })}>More replies →</a>
+        )}
+      </div>
+    );
+  }
+  async function render() {
+    if (section === "auth") {
+      if (key === "onboarding" && me?.username) redirect(back);
+      if (key === "signin" && me) redirect(back);
+      return (
+        <section className="reading panel">
+          <h1>{me ? "Choose a username" : "Welcome to Anivio"}</h1>
+          {me ? (
+            <form action={act}>
+              {hidden("onboard")}
+              <input
+                name="title"
+                required
+                pattern="[a-zA-Z0-9_\-]{3,24}"
+                placeholder="Username"
+              />
+              <button>Continue</button>
+            </form>
+          ) : demo ? (
+            <>
+              <p>
+                Local preview · Temporary account, reset when the development
+                server stops.
+              </p>
+              {button("login", "Try a local account")}
+            </>
+          ) : (
+            <>
+              {button("login", "Continue with Google", "google")}
+              {button("login", "Continue with Discord", "discord")}
+            </>
+          )}
+        </section>
+      );
+    }
+    if (section === "problem")
+      return (
+        <>
+          <h1>Couldn’t complete this action</h1>
+          <p>Check your inputs, account permissions and activity limits.</p>
+          <a href={back}>Go back</a>
+        </>
+      );
+    if (section === "anime") {
+      const { items, source, notice } = await catalog("show/" + Number(key)),
+        a = items[0];
+      if (!a && notice?.includes("unavailable"))
+        return (
+          <>
+            <h1>Show unavailable</h1>
+            <p>{notice}</p>
+            <a href={url}>Retry</a>
+          </>
+        );
+      if (!a || a.id !== Number(key)) notFound();
+      const episodeData = await episodes(a.id);
+      const episodeCount = Math.max(a.episodes || 0, episodeData.length, 1);
+      if (sub === "episodes") {
+        if (
+          !/^\d+$/.test(detail) ||
+          Number(detail) < 1 ||
+          Number(detail) > episodeCount
+        )
+          notFound();
+        const [t] = await q(
+          "select post_id from episode_threads where mal_id=$1 and episode_number=$2",
+          a.id,
+          Number(detail),
+        );
+        return (
+          <>
+            <h1>
+              {a.title} · Episode {detail}
+            </h1>
+            <Watch show={a} entry={entry(a)} />
+            {t ? (
+              await thread(t.post_id)
+            ) : (
+              <form action={act}>
+                {hidden("episode", key)}
+                <input type="hidden" name="n" value={detail} />
+                <button>Start episode discussion</button>
+              </form>
+            )}
+          </>
+        );
+      }
+      return (
+        <div className="detail">
+          <aside>
+            <Poster show={a} />
+            <p>
+              {a.studio} · {a.season} {a.year}
+            </p>
+            <a href={"https://myanimelist.net/anime/" + a.id}>
+              {source} / MyAnimeList ↗
+            </a>
+          </aside>
+          <div>
+            <h1>{a.title}</h1>
+            {notice && <small>{notice}</small>}
+            <p>{a.original}</p>
+            <p>
+              ★ {a.score || "Unrated"} · {a.format} · {a.status} ·{" "}
+              {a.episodes || "TBA"} episodes
+            </p>
+            <Watch show={a} entry={entry(a)} />{" "}
+            <a href="#discussion">Discuss ↓</a>
+            <h2>Overview</h2>
+            <small>{a.genres.join(" · ")}</small>
+            <p>{a.synopsis || "Read the full synopsis on MyAnimeList."}</p>
+            <details>
+              <summary>Episodes</summary>
+              {Array.from({ length: episodeCount }, (_, i) => (
+                <a className="row" href={url + "/episodes/" + (i + 1)} key={i}>
+                  Episode {i + 1} {episodeData[i]?.title} <ArrowUpRight />
+                </a>
+              ))}
+            </details>
+            <h2 id="discussion">Community discussions</h2>
+            {await posts(
+              "id in (select post_id from post_tags where entity_id=$1) or linked_mal_id=$1",
+              [a.id],
+            )}
+          </div>
+        </div>
+      );
+    }
+    if (
+      section === "communities" ||
+      (section === "search" && s.tab === "Communities")
+    )
+      return (
+        <>
+          <h1>Communities</h1>
+          <a href="/c/create">Create a community →</a>
+          {communities
+            .filter((c) =>
+              c.name.toLowerCase().includes((s.q || "").toLowerCase()),
+            )
+            .map((c) => (
+              <div className="row" key={c.id}>
+                <a href={"/c/" + c.slug}>
+                  {c.name} · {c.member_count} members
+                </a>
+                {button(
+                  c.role ? "leave" : "join",
+                  c.role ? "Joined" : "Join",
+                  c.id,
+                )}
+              </div>
+            ))}
+        </>
+      );
+    if (section === "c" && key === "create")
+      return (
+        <form action={act} className="reading stack">
+          <h1>Create community</h1>
+          <p>Accounts must be at least three days old.</p>
+          {hidden("community")}
+          <input name="slug" placeholder="slug" required />
+          <input name="title" placeholder="Name" required />
+          <textarea name="body" placeholder="Description" required />
+          <button>Create</button>
+        </form>
+      );
+    if (section === "feed" || section === "c") {
+      const c = communities.find((x) => x.slug === key);
+      if (section === "c" && !c) notFound();
+      if (c && sub === "p") return thread(detail);
+      if (c && sub === "submit") {
+        if (!uid) redirect("/auth/signin?back=" + encodeURIComponent(url));
+        if (!c.role && !mod(c)) notFound();
+        const [p] = s.edit
+          ? await q(
+              "select * from visible_posts where id=$1 and community_id=$2 and (author_id=$3 or $4::boolean)",
+              s.edit,
+              c.id,
+              uid,
+              mod(c),
+            )
+          : [];
+        if (s.edit && !p) notFound();
+        return (
+          <form className="stack reading" action={act}>
+            <h1>
+              {p ? "Edit" : "New"} post · {c.name}
+            </h1>
+            {hidden(p ? "edit" : "post", p?.id)}
+            <input type="hidden" name="slug" value={key} />
+            <input
+              name="title"
+              placeholder="Post title"
+              required
+              minLength={3}
+              maxLength={300}
+              defaultValue={p?.title}
+            />
+            <Editor
+              slug={uid + ":" + key + ":" + (p?.id || "new")}
+              initial={p?.content}
+              shows={(await catalog("season/now")).items}
+            />
+            {enabled && !p && (
+              <>
+                <Upload />
+                <small>
+                  Image attachments are available on non-spoiler posts only.
+                </small>
+              </>
+            )}
+            <label>
+              <input
+                type="checkbox"
+                name="spoiler"
+                defaultChecked={p?.is_spoiler}
+              />{" "}
+              Contains spoilers
+            </label>
+            <button className="primary">Publish</button>
+          </form>
+        );
+      }
+      return (
+        <div className="columns">
+          <div>
+            <h1>{c?.name || "Discussions"}</h1>
+            <div className="line">
+              {["Hot", "New", "Best"].map((t) => (
+                <a
+                  className={(s.sort || "Hot") === t ? "active" : ""}
+                  key={t}
+                  href={"?sort=" + t}
+                >
+                  {t}
+                </a>
+              ))}
+            </div>
+            {await posts(c ? "community_id=$1" : "true", c ? [c.id] : [])}
+          </div>
+          <aside>
+            {c && (
+              <>
+                <p>{c.description}</p>
+                {button(
+                  c.role ? "leave" : "join",
+                  c.role ? "Joined" : "Join",
+                  c.id,
+                )}
+                {c.role && <a href={url + "/submit"}>Create post →</a>}
+              </>
+            )}
+            <h2>Communities</h2>
+            {communities.map((x) => (
+              <a className="row" key={x.id} href={"/c/" + x.slug}>
+                c/{x.slug}
+              </a>
+            ))}
+          </aside>
+        </div>
+      );
+    }
+    if (section === "u") {
+      const [u] = await q(
+        "select id,username,karma,created_at from users where username=$1 and not is_deleted",
+        key,
+      );
+      if (!u) notFound();
+      if (sub === "watchlist") {
+        if (u.id !== uid) notFound();
+        const shows = await Promise.all(
+          watch
+            .filter((w) => !s.status || w.status === s.status)
+            .map(async (w) => (await catalog("show/" + w.mal_id)).items[0]),
+        );
+        return (
+          <>
+            <h1>My watchlist</h1>
+            <form className="line">
+              <input name="q" placeholder="Filter titles" defaultValue={s.q} />
+              <select name="status" defaultValue={s.status}>
+                <option value="">All</option>
+                {options(["watching", "planned", "completed", "dropped"])}
+              </select>
+              <button>Filter</button>
+              <a href={link({ view: s.view === "grid" ? "list" : "grid" })}>
+                Switch view
+              </a>
+            </form>
+            {!watch.length && <a href="/">Discover a show to save →</a>}
+            <div className={s.view === "grid" ? "grid" : ""}>
+              {shows
+                .filter((a) =>
+                  a?.title.toLowerCase().includes((s.q || "").toLowerCase()),
+                )
+                .map((a) =>
+                  s.view === "grid" ? (
+                    card(a)
+                  ) : (
+                    <div className="row" key={a.id}>
+                      <a href={"/anime/" + a.id}>
+                        {a.title} · {entry(a)?.score || "—"}/10
+                      </a>
+                      <Watch show={a} entry={entry(a)} />
+                    </div>
+                  ),
+                )}
+            </div>
+          </>
+        );
+      }
+      return (
+        <>
+          <h1>{u.username}</h1>
+          <small>
+            {u.karma} karma · Since {new Date(u.created_at).toDateString()}
+          </small>
+          {uid === u.id && (
+            <div className="line">
+              <a href={list}>Watchlist</a>
+              <a href="/me/settings">Settings</a>
+              {communities.some(mod) && <a href="/mod">Moderation</a>}
+            </div>
+          )}
+          <h2>Posts</h2>
+          {await posts("author_id=$1", [u.id])}
+          <h2>Comments</h2>
+          {await comments("author_id=$1", u.id)}
+        </>
+      );
+    }
+    if (section === "me" && me)
+      return (
+        <>
+          <h1>Settings · {me.username}</h1>
+          {button("logout", "Sign out")}
+          <h2>Delete account</h2>
+          <form action={act}>
+            {hidden("delete")}
+            <input
+              name="title"
+              aria-label="Type DELETE MY ACCOUNT"
+              placeholder="DELETE MY ACCOUNT"
+            />
+            <button>Delete permanently</button>
+          </form>
+        </>
+      );
+    if (section === "notifications" && uid)
+      return (
+        <>
+          <h1>Notifications</h1>
+          {button("read", "Mark all read")}
+          {(
+            await q(
+              "select n.*,slug from notifications n join visible_posts p on p.id=n.post_id where recipient=$1 order by n.created_at desc",
+              uid,
+            )
+          ).map((n) => (
+            <a
+              className="row"
+              key={n.id}
+              href={"/c/" + n.slug + "/p/" + n.post_id}
+            >
+              {n.seen ? "" : "● "}
+              {n.message}
+            </a>
+          ))}
+        </>
+      );
+    if (url === "/mod/log") {
+      if (me?.role !== "admin") notFound();
+      return (
+        <>
+          <h1>Moderation history</h1>
+          {(
+            await q(
+              "select action,metadata,created_at from audit_log order by created_at desc limit 100",
+            )
+          ).map((item, i) => (
+            <p key={i}>
+              {new Date(item.created_at).toISOString()} · {item.action} ·{" "}
+              {item.metadata?.id}
+            </p>
+          ))}
+        </>
+      );
+    }
+    if (section === "mod" && communities.some(mod))
+      return (
+        <>
+          <h1>Reports</h1>
+          {(
+            await q(
+              "select r.*,p.community_id,coalesce(c.content,p.title) body from reports r left join comments c on c.id=r.target_id join posts p on p.id=coalesce(c.post_id,r.target_id) where state='open'",
+            )
+          )
+            .filter((r) =>
+              mod(communities.find((c) => c.id === r.community_id)!),
+            )
+            .map((r) => (
+              <section className="panel" key={r.id}>
+                {r.reason} · {r.body}
+                <div className="line">
+                  {[
+                    "resolve",
+                    "remove",
+                    ...(me?.role === "admin" ? ["ban"] : []),
+                  ].map((op) => (
+                    <div key={op}>
+                      {button(op, op, r.target_id, r.target_type)}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ))}
+        </>
+      );
+    if (Object.hasOwn(policies, section))
+      return (
+        <div className="reading">
+          <h1>{section}</h1>
+          <p>{policies[section]}</p>
+        </div>
+      );
+    if (!["", "season", "top", "search"].includes(section)) notFound();
+    const search = section === "search",
+      top = section === "top",
+      season = s.season || "now";
+    const query = String(s.q || "").slice(0, 80);
+    const page = Math.max(1, Math.min(1000, Math.trunc(Number(s.page) || 1)));
+    const data = await catalog(
+      (search
+        ? "search/" + encodeURIComponent(query.toLowerCase())
+        : top
+          ? "top/all"
+          : "season/" +
+            (/^\d{4}-(winter|spring|summer|fall)$/.test(season)
+              ? season
+              : "now")) + (page > 1 ? "/" + page : ""),
+    );
+    const results = data.items
+      .filter(
+        (a) =>
+          (!s.genre || a.genres.includes(s.genre)) &&
+          (!s.status || a.status === s.status),
+      )
+      .sort((a, b) =>
+        top || s.sort === "Score"
+          ? (b.score || 0) - (a.score || 0)
+          : s.sort === "Title"
+            ? a.title.localeCompare(b.title)
+            : b.popularity - a.popularity,
+      );
+    const count = Number(s.count) || 18;
+    return (
+      <>
+        {!section ? (
+          <div className="hero">
+            <Sky />
+            <h1 aria-label="Anivio">
+              <Pixel text="ANIVIO" />
+            </h1>
+            <p>Discover anime. Join the conversation.</p>
+            <SearchBox hero />
+          </div>
+        ) : (
+          <h1>
+            {top ? "Top anime" : search ? "Search results" : "Season archive"}
+          </h1>
+        )}
+        {search && (
+          <div className="line">
+            {["Anime", "Posts", "Communities", "Comments"].map((t) => (
+              <a key={t} href={link({ tab: t })}>
+                {t}
+              </a>
+            ))}
+          </div>
+        )}
+        {search && s.tab === "Posts" ? (
+          await posts(
+            "not is_spoiler and (search @@ plainto_tsquery('english',$1) or title % $1)",
+            [query],
+          )
+        ) : search && s.tab === "Comments" ? (
+          await comments(
+            "not is_spoiler and content ilike $1",
+            "%" + query + "%",
+          )
+        ) : (
+          <>
+            <div className="bar">
+              <h2>{search ? query : top ? "By score" : "Seasonal anime"}</h2>
+              <Filters>
+                {search && <input type="hidden" name="q" value={query} />}
+                {!search && !top && (
+                  <label>
+                    <CalendarDays />
+                    <select
+                      name="season"
+                      aria-label="Season"
+                      defaultValue={season}
+                    >
+                      <option value="now">Current season</option>
+                      {[2027, 2026, 2025].flatMap((y) =>
+                        ["fall", "summer", "spring", "winter"].map((t) => (
+                          <option key={t + y} value={y + "-" + t}>
+                            {t} {y}
+                          </option>
+                        )),
+                      )}
+                    </select>
+                  </label>
+                )}
+                <select name="genre" aria-label="Genre" defaultValue={s.genre}>
+                  <option value="">All genres</option>
+                  {options(
+                    [...new Set(data.items.flatMap((a) => a.genres))].sort(),
+                  )}
+                </select>
+                <select
+                  name="status"
+                  aria-label="Status"
+                  defaultValue={s.status}
+                >
+                  <option value="">All statuses</option>
+                  {options([
+                    "Currently Airing",
+                    "Finished Airing",
+                    "Not yet aired",
+                  ])}
+                </select>
+                {!top && (
+                  <label>
+                    <SlidersHorizontal />
+                    <select name="sort" aria-label="Sort" defaultValue={s.sort}>
+                      {options(["Popularity", "Score", "Title"])}
+                    </select>
+                  </label>
+                )}
+              </Filters>
+            </div>
+            {!results.length && (
+              <p>
+                No matching shows. <a href="/">Clear filters</a>
+              </p>
+            )}
+            {top ? (
+              results.map((a, i) => (
+                <div key={a.id} className="row">
+                  #{i + 1}
+                  <img width="56" src={a.image} alt="" />
+                  <a href={"/anime/" + a.id}>
+                    {a.title} · ★ {a.score}
+                  </a>
+                  <Watch show={a} entry={entry(a)} />
+                </div>
+              ))
+            ) : (
+              <div className="grid">
+                {results.slice(0, count).map(card)}
+                {!section && (
+                  <div className="trends">
+                    <div className="bar">
+                      <h2>Trending discussions</h2>
+                      <a href="/feed">View all →</a>
+                    </div>
+                    {await posts("true", [], 2)}
+                  </div>
+                )}
+              </div>
+            )}
+            {!top && results.length > count && (
+              <a className="row" href={link({ count: String(count + 12) })}>
+                Load more ↓
+              </a>
+            )}
+            <p>
+              {page > 1 && (
+                <a href={link({ page: String(page - 1) })}>
+                  ← Previous page ·{" "}
+                </a>
+              )}
+              {!data.notice && results.length > 0 && (
+                <a href={link({ page: String(page + 1) })}>Next page → · </a>
+              )}
+              {data.notice || data.source} ·{" "}
+              <a href="https://myanimelist.net">MyAnimeList ↗</a>
+            </p>
+          </>
+        )}
+      </>
+    );
+  }
+  async function comments(where: string, arg: string) {
+    return (
+      await q(
+        "select * from visible_comments where " +
+          where +
+          " order by created_at desc limit 50",
+        arg,
+      )
+    ).map((r) => <p key={r.id}>{r.is_spoiler ? "[Spoiler]" : r.content}</p>);
+  }
+  return (
+    <>
+      <header>
+        <div>
+          <a className="brand" href="/">
+            <svg width="34" height="32" viewBox="0 0 34 32" fill="currentColor">
+              <path d="M1 29 15 3h6L8 29zm12 0 10-19 10 19h-7l-3-6-3 6z" />
+            </svg>
+            Anivio
+          </a>
+          <nav>
+            {nav.map(([href, label]) => (
+              <a
+                className={url === href ? "active" : ""}
+                key={href}
+                href={href}
+              >
+                {label}
+              </a>
+            ))}
+          </nav>
+          <div className="right">
+            {section && <SearchBox />}
+            <a aria-label="Watchlist" href={list}>
+              <Bookmark />
+            </a>
+            {uid && (
+              <a
+                aria-label={
+                  unread
+                    ? "Notifications, " + unread + " unread"
+                    : "Notifications"
+                }
+                href="/notifications"
+              >
+                <Bell />
+                {unread > 0 && <small>{unread}</small>}
+              </a>
+            )}
+            <a className="primary" href={profile}>
+              {me?.username || "Sign in"}
+            </a>
+            <details className="mobile">
+              <summary aria-label="Menu">
+                <Menu />
+              </summary>
+              <div className="results">
+                {nav.map(([h, l]) => (
+                  <a href={h} key={h}>
+                    {l}
+                  </a>
+                ))}
+                <a href="/season">Season archive</a>
+                <a href="/search">Search</a>
+              </div>
+            </details>
+          </div>
+        </div>
+      </header>
+      <main>{await render()}</main>
+      <footer>
+        <a href="https://tenrai.org">Data via Tenrai</a>
+        <a href="https://myanimelist.net">MyAnimeList</a>
+        {Object.keys(policies).map((k) => (
+          <a key={k} href={"/" + k}>
+            {k}
+          </a>
+        ))}
+        <a href="/season">Season archive</a>
+      </footer>
+      <nav className="bottom">
+        {(
+          [
+            ...nav.slice(0, 3),
+            [list, "Watchlist", Bookmark],
+            [profile, "Profile", User],
+          ] as const
+        ).map(([h, l, I]) => (
+          <a href={h} key={l}>
+            <I />
+            {l}
+          </a>
+        ))}
+      </nav>
+    </>
+  );
+}

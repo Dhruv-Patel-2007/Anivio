@@ -1,12 +1,21 @@
 # Anivio — UI/UX & Design System
 
 > **Definitive Single Source of Truth for Visual & Interaction Design**  
-> Status: **LOCKED BASELINE (Version 1.0)**  
-> Last Updated: 12 November 2026
+> Status: Implementation in progress · 16 December 2026
+
+## Ice implementation notes
+
+Ice uses the supplied Mosaic pixel wordmark and WebGL sky on Discover, with a static grid fallback and reduced-motion support. The brand uses ice blue #A9DCFF with frost #E8F6FF for filled actions. Retain semantic cyan focus rings and calm reading panels. Mobile navigation includes Discover, Feed, Communities, Watchlist and Profile. Poster columns increase from two to six at 640, 768, 1024 and 1280px. Insert trending conversations after row two on Discover. /season keeps uninterrupted browsing.
 
 This document specifies the complete visual language, design token architecture, typography hierarchy, component specifications, page layouts, and accessibility standards for the Anivio Anime Community Platform.
 
 ---
+
+### Interaction and acceptance
+
+Inline anime pills preview on desktop pointer intent after 250 ms. Activation opens a dialog rendered outside the text paragraph. Keyboard users activate it with Enter or Space and dismiss with Escape. Touch layouts use a bottom sheet. Continue long conversations through the branch link instead of increasing indentation. The private watchlist editor supports single-episode increments and rating changes.
+
+Run the Playwright accessibility suite on Discover, Feed, Communities, local sign-in and Top. Also review 200% zoom, touch ergonomics, reduced motion and screen-reader behavior manually before public release.
 
 ## 1. Design Direction & Philosophy
 
@@ -146,7 +155,7 @@ In dark interfaces, elevation is communicated through surface brightness and bor
 
 ---
 
-## 5. Component Specifications (All 30 Primitives)
+## 5. Component Specifications (32 components)
 
 | Component Name | Type | Anatomy & Slots | States | Interaction & Design Rules |
 |---|---|---|---|---|
@@ -187,7 +196,9 @@ In dark interfaces, elevation is communicated through surface brightness and bor
 
 ## 6. Page-Level Specifications
 
-### 1. Global Feed (`/`)
+### 1. Discover (`/`) and global feed (`/feed`)
+
+Discover uses the Ice layout above. The following layout applies to the feed.
 - **Layout**: Two-column layout (Main 680px, Sidebar 300px) on desktop; single-column on mobile.
 - **Above the Fold**: Sort tabs (Hot, New, Best), first 2–3 post cards, joined communities shortcuts.
 - **States**: Loading skeletons, Populated feed, Empty feed with community join recommendations, Degraded anime thumbnails.
@@ -253,7 +264,7 @@ stateDiagram-v2
 1. **Loading**: Must display layout-matched skeletons declaring exact CSS width and height. No generic circular spinners in page centers.
 2. **Empty**: Features an informative icon, clear title explaining what belongs here, and an actionable button (e.g., *"No posts in c/shonen yet — be the first to start a discussion!"*).
 3. **Error**: States specifically what went wrong without technical jargon, providing an explicit "Retry" button.
-4. **Degraded**: When external provider APIs (Tenrai/AniList) are unreachable, the UI renders the last known cached data accompanied by a prominent warning badge: *"⚠️ Showing cached anime information from [X hours ago]. External metadata provider is temporarily unreachable."*
+4. **Degraded**: When Tenrai is unavailable, the UI renders the last known cached data accompanied by a prominent warning badge: *"⚠️ Showing cached anime information from [X hours ago]. External metadata provider is temporarily unreachable."*
 5. **Permission**: Displayed when an unauthenticated visitor attempts an authenticated action (voting, posting, commenting). Renders an inline modal or redirect preserving the return URL.
 
 ---

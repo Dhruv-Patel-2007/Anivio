@@ -1,12 +1,36 @@
 # Anivio — Development Roadmap, Engineering Standards & Changelog
 
 > **Single Source of Truth (SSOT) for Milestones, Task Checklists, Git Workflow & Release History**  
-> Status: **LOCKED BASELINE (Version 1.0)**  
-> Last Updated: 12 November 2026
+> Status: Implementation in progress · 16 December 2026
+
+## Ice implementation notes
+
+The roadmap below tracks release gates, not completed milestones. Allow 22–26 calendar weeks at the documented capacity. Re-estimate after provider and integration validation.
+
+| Stage | Implemented locally | Outstanding release checks |
+|---|---|---|
+| M0 | Tenrai sample, ID matching and outage tests | Live quota and artwork review |
+| M1 | Next.js, Ice UI, CI definition and migrations | Preview deployment |
+| M2 | Auth.js adapter, development accounts, onboarding and profiles | Hosted OAuth, provider session revocation and account isolation |
+| M3 | Discovery, search, snapshots, show detail | Live outage recovery, deep pagination and episode coverage |
+| M4 | Communities, validated Tiptap documents, session drafts and R2 handlers | Live R2 validation and cleanup verification |
+| M5 | Comment tree, votes and ranking | Load and conversation order tests on hosted PostgreSQL |
+| M6 | Tracking, desktop previews and episode discussions | Remote tag and progress edge cases |
+| M7 | Reporting, filtering and moderator actions | Authorization and abuse tests |
+| M8 | Search, reply and mention inbox, cron, Sentry hook, axe and health checks | Verify live scheduling, telemetry, manual accessibility and failure recovery |
+| M9 | Seed script for eight communities and thirty prompts | Infrastructure, recovery, beta and launch |
 
 This document is the operational guide for executing development on the Anivio Anime Community Platform. It defines the 10 sequential implementation milestones, the engineering handbook, naming standards, and the release changelog.
 
 ---
+
+### Local verification on 16 December 2026
+
+Nine Vitest tests passed, including provider failure injection and a 1,000-row thread read in PGlite. Six Playwright tests passed, including an axe scan of five pages, local account deletion and private list access, authoring, episode reuse, moderation and spoiler visibility. Browser coverage uses development fixtures. The large-thread test verifies row count, not a hosted latency percentile.
+
+### Release decision
+
+Do not mark M9 complete until staging OAuth, signed uploads, read-only connectivity checks, forced outages, the 200-reader load test, manual accessibility review and a backup restore are recorded. A successful build alone does not verify hosted services. A domain, deployment target and approved beta invite list are still required. No invitations have been sent.
 
 ## 1. Development Roadmap & Milestone Task Board
 
@@ -31,7 +55,7 @@ flowchart TD
 
 | Milestone | Target Scope & Tasks | Est. Hours | Definition of Done |
 |---|---|---|---|
-| **M0: Provider Spike** | `TASK-001`–`TASK-006`: Probe Tenrai API v1 & AniList GraphQL; record field nullability; save raw fixtures; author normalized `AnimeSummary` contract. | ~14 hrs | Committed note + fixtures allowing subsequent milestones to build offline without live network calls. |
+| **M0: Provider Spike** | `TASK-001`–`TASK-006`: Probe Tenrai API v1 and snapshot recovery; record field nullability; save raw fixtures; author normalized `AnimeSummary` contract. | ~14 hrs | Committed note + fixtures allowing subsequent milestones to build offline without live network calls. |
 | **M1: Foundation** | `TASK-007`–`TASK-015`: Init Next.js 16 with Cache Components; wire `tokens.css`; add shadcn primitives; run Neon migration `0001_extensions.sql` (`ltree`, `pg_trgm`, `citext`); set up CI pipeline and deploy to Vercel. | ~22 hrs | Deployed placeholder web app with green CI pipeline, successful migration execution, and fully wired design tokens. |
 | **M2: Identity** | `TASK-016`–`TASK-022`: Configure Google/Discord OAuth; Auth.js Drizzle adapter; migration `0002_identity.sql`; session guards; onboarding username picker; public profile at `/u/[username]`; `/me/settings` self-deletion transaction. | ~22 hrs | Two real users can sign in with different providers, view isolated settings, and delete accounts cleanly. |
 | **M3: Data Layer** | `TASK-023`–`TASK-030`: Migration for `provider_snapshots` & `episodes`; Tenrai adapter with 6 wrapping rules; Upstash token bucket; `/season`, `/top`, and `/search` views; `/anime/[malId]` show detail with MAL attribution; verify snapshot fallback. | ~45 hrs | With outbound network intentionally blocked, season and show pages render cleanly from local snapshots. |
@@ -101,7 +125,7 @@ All notable changes to the Anivio project are documented here based on [Keep a C
   - `docs/PRODUCT_SPEC.md`: Strategic vision, target personas, full functional specs (`FR-001`–`FR-041`), non-functional constraints, and interaction workflows (`WF-001`–`WF-018`).
   - `docs/ARCHITECTURE.md`: Next.js 16 App Router blueprint, pinned tech stack, component boundary matrix, conflict resolutions, and formal ADRs (`ADR-001`–`ADR-012`).
   - `docs/BACKEND.md`: PostgreSQL 16+ DDL schemas, `ltree` comment hierarchy function, Wilson Score SQL, Server Actions, Route Handlers, and Metadata Adapter contracts.
-  - `docs/DESIGN.md`: UI/UX design tokens, typography, 30 component specifications, 10 page layouts, and 5 state patterns.
+  - `docs/DESIGN.md`: UI/UX design tokens, typography, 32 component specifications, 10 page layouts, and 5 state patterns.
   - `docs/OPERATIONS.md`: Security controls, RBAC permission matrix, layered QA plan, Vercel/Neon/Upstash/R2 topology, environment variables, and CI/CD pipeline.
   - `docs/DEVELOPMENT.md`: Milestones M0–M9 task board, engineering standards, and changelog.
 
