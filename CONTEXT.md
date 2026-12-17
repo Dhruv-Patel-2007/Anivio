@@ -1,10 +1,49 @@
 # Anivio | Team handover and implementation context
 
-**17 December 2026 · Code reviewed at Git revision `e80b670` · Three-person project**
+**17 December 2026 · Repository reviewed at Git revision `5400187` · Three-person project**
 
 Anivio helps people discover seasonal anime, track what they watch and find recommendations inside conversations. A reader can open a show mentioned in a post, save it without leaving the discussion, then join a thread for an episode. This is the main flow to demonstrate and protect when changing the app.
 
 **Current state** — A working development application with a tested local Google sign-in backed by Neon. The repository contains work across M0–M9. Hosted staging, recovery and public launch remain open. This document describes the code at the revision above. The longer specifications also contain future requirements.
+
+## Project progress at a glance
+
+**Ready for a local group demo.** All three teammates can run the preview independently. Google sign-in also worked with Neon on one development machine. The team has not yet verified the full journey on a deployed site.
+
+### What we have implemented
+
+Checked items describe code in the repository. See [verification evidence](#evidence-available-today) for the checks that passed.
+
+- [x] **Foundation and Ice theme** — Next.js and TypeScript app, responsive poster grid, navigation, search, custom wordmark, loading and error screens, and a local preview with sample anime.
+- [x] **Database and accounts** — Three SQL migrations, eight starter communities, 30 discussion starters, Google and Discord provider code, database sessions, username onboarding, profiles, sign-out and account deletion.
+- [x] **Anime discovery** — Seasonal home and archive, rankings, filters, search, show details, episode listings, Tenrai integration and dated PostgreSQL snapshots for outages.
+- [x] **Communities and publishing** — Community creation and membership, rich-text composer, drafts, preview, post editing, anime tags and image upload handlers.
+- [x] **Discussions and tracking** — Hot, New and Best feeds, nested replies, voting, karma, spoiler reveal, episode threads, anime previews, private watchlists, progress and personal ratings.
+- [x] **Moderation and notifications** — Reporting, automatic filtering, moderator review, locking, pinning, shadowbans, audit history and a reply and mention inbox.
+- [x] **Testing and operations** — Unit and browser tests, CI configuration, health endpoint, daily maintenance handler, monitoring hook, backup workflow and load-test script.
+
+### What we still need to build or change
+
+| Area | Current limitation | Next change or decision |
+|---|---|---|
+| Provider fallback | Tenrai and stored snapshots are available. AniList is absent. | Confirm whether the second provider remains in scope. If retained, validate usage terms and exact MAL ID matching before integration. |
+| Discovery layout | Trending discussions follow 18 posters by default. The archive uses a fixed year list. | Place discussions after two rows at each breakpoint and generate archive years from supported seasons. |
+| Catalogue results | Filtering and sorting apply to one provider page. Top rankings restart at 1 on later pages. | Preserve rank across pages and avoid hiding later matches when a filtered page is empty. |
+| Account settings | The screen offers sign-out and deletion. | Add the planned account information and preference controls. Keep private details out of public profiles. |
+| Product measurement | The app has error monitoring code. The discussion-to-save conversion is unmeasured. | Define privacy-conscious aggregate counts for preview opens and saves originating from previews. |
+
+### What we still need to configure and verify
+
+Work through these checks in milestone order. Record the date, environment and result when closing each item. The [milestone table](#11-milestone-status-and-open-work) has the detailed acceptance work.
+
+- [ ] **M0–M1** — Confirm provider permissions and quotas, reproduce a clean build, check the Ice layout at all five target widths and deploy an isolated preview.
+- [ ] **M2** — Finish the Google username flow, reload a saved watchlist, confirm isolation with a second account, test session expiry and revocation, then configure and test Discord.
+- [ ] **M3–M4** — Test real seasonal and episode data through an outage. Connect Upstash and R2 in staging. Verify image publishing, rejected uploads and abandoned-file cleanup.
+- [ ] **M5–M6** — Exercise a 1,000-comment conversation under load, concurrent votes and episode creation. Test saving a tagged anime on mobile and tracking a show with an unknown episode count.
+- [ ] **M7–M8** — Verify moderator boundaries, new-account limits, Redis failure behavior, notifications, cron execution and Sentry delivery. Complete accessibility, performance and policy reviews.
+- [ ] **M9** — Verify deployment rollback and restore an encrypted backup into an isolated database. Confirm the production domain, review starter content and complete the planned 50-person beta before wider release.
+
+**Next team session** — Have one teammate run the [demo](#3-five-minute-team-demo) from a clean checkout, another check provider coverage and permissions, and the third reproduce the build and responsive layout checks. Record results here and use the [team workstreams](#12-working-as-a-team-of-three) to assign follow-up fixes.
 
 ## 1. Start here
 
