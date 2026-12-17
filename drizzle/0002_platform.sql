@@ -1,0 +1,14 @@
+alter table users add name text, add "emailVerified" timestamptz;
+alter table users rename avatar_url to image;
+alter table accounts rename user_id to "userId";
+alter table accounts rename provider_account_id to "providerAccountId";
+alter table sessions rename session_token to "sessionToken";
+alter table sessions rename user_id to "userId";
+alter table posts add pinned boolean default false, add locked boolean default false, add ups int default 0, add downs int default 0, add wilson_lower float default 0;
+create index posts_best on posts(wilson_lower desc,created_at desc,id desc);
+alter table comments add status text default 'published' check(status in ('published','filtered','removed'));
+create table notifications(id uuid primary key default gen_random_uuid(),recipient uuid references users,post_id uuid references posts,message text,seen boolean default false,created_at timestamptz default now());
+create index inbox on notifications(recipient,created_at desc);
+create table uploads(id uuid primary key default gen_random_uuid(),owner_id uuid references users,storage_key text unique,created_at timestamptz default now());
+create view visible_posts as select p.*,u.username,c.slug from posts p join users u on u.id=p.author_id join communities c on c.id=p.community_id where p.status='published' and not u.is_shadowbanned and not u.is_deleted;
+create view visible_comments as select r.*,u.username from comments r join users u on u.id=r.author_id join visible_posts p on p.id=r.post_id where r.status='published' and not r.is_deleted and not u.is_shadowbanned and not u.is_deleted;

@@ -1,12 +1,19 @@
 # Anivio — Product Vision, Specifications & User Workflows
 
 > **Single Source of Truth (SSOT) for Product Identity, Functional Requirements & Interactions**  
-> Status: **LOCKED BASELINE (Version 1.0)**  
-> Last Updated: 12 November 2026
+> Status: Implementation in progress · 16 December 2026
+
+## Ice implementation notes
+
+Discover (/) opens with an Ice search header and a seasonal poster grid. Open a show, save it as Planned, edit progress, and open an episode discussion. The global feed lives at /feed. Follow anime pills from discussions to a preview and save without navigating away. /communities lists available groups. Watchlists stay private. Public profiles include posts and comments. FR-027, 032, 034 and 039 remain reserved.
 
 This document is the unified product and functional authority for the Anivio Anime Community Platform. It defines the product vision, target audience, competitive positioning, comprehensive functional requirements (`FR-001` through `FR-041`), non-functional requirements (`NFR-001` through `NFR-015`), and interaction workflows (`WF-001` through `WF-018`).
 
 ---
+
+### Release behavior
+
+Posts use ranked cursor navigation. Long discussions show 50 roots at a time and offer continuation after three levels. Reveal is explicit for protected bodies. Authors can attach images to non-spoiler posts. Account deletion ends sessions and removes personal watchlist data. Replies and up to five distinct @username mentions on a new post or comment can notify signed-in recipients. Anime references are independent of user mentions.
 
 ## 1. Product Identity & Strategic Vision
 
@@ -71,7 +78,7 @@ Anivio operates as a **contextualized social discovery engine** that bridges dis
 - **`FR-012` (Membership Management - P0)**: Idempotent `joinCommunity` / `leaveCommunity` actions using composite PK `(community_id, user_id)`. Optimistic button toggle with rollback on failure.
 
 ### 2.5 Posts & Rich-Text Editor
-- **`FR-013` (Post Creation - P0)**: Rich-text posting via Tiptap. Title: 3–300 chars. Structured JSON document (max 50KB). Supports inline anime entity tags, spoiler flag, and up to 4 image attachments. Enqueues search vector update on publish.
+- **`FR-013` (Post Creation - P0)**: Rich-text posting via Tiptap. Title: 3–300 chars. Structured JSON document (max 50KB). Supports inline anime entity tags, spoiler flag, and up to 4 image attachments. PostgreSQL generates the search vector on write.
 - **`FR-014` (Post Editing Window - P0)**: Authors can edit title, content, and tags within 24 hours of creation. Moderators can edit or lock posts at any time. Sets `edited_at` timestamp and displays `(edited)` badge.
 - **`FR-015` (Media Uploads via Cloudflare R2 - P1)**: Presigned direct upload URL via `/api/upload/sign`. Max 5MB per file, limited to `image/webp`, `image/jpeg`, `image/png`. Max 4 images per post. Mandatory `alt_text`.
 - **`FR-016` (Post Card & Placeholders - P0)**: Post cards display community, author, timestamp, title, excerpt, tags, vote controls, and comment count. Removed posts render placeholder preserving descendant comment tree.
@@ -176,7 +183,7 @@ sequenceDiagram
     participant SearchBox as SearchBox Component
     participant API as Route Handler /api/search/anime
     participant Redis as Upstash Redis (Cache)
-    participant Provider as Tenrai / AniList API
+    participant Provider as Tenrai API
     participant Snapshots as DB `provider_snapshots`
 
     User->>SearchBox: Types "Cowboy Bebop"
@@ -235,7 +242,7 @@ sequenceDiagram
     Action->>DB: Insert rows into `post_tags` (entity_type='anime', entity_id=malId)
     Action->>DB: Insert rows into `post_media`
     Action->>DB: COMMIT TRANSACTION
-    Action->>Queue: Enqueue search vector index update
+    DB->>DB: Generate search vector
     Action-->>Editor: Return { success: true, postId: uuid }
     Editor-->>Author: Redirect to /c/[slug]/p/[postId]
 ```
@@ -284,8 +291,8 @@ sequenceDiagram
     Action->>DB: BEGIN TRANSACTION
     Action->>DB: DELETE FROM `sessions` WHERE user_id = $id
     Action->>DB: DELETE FROM `accounts` WHERE user_id = $id
-    Action->>DB: UPDATE `users` SET username = '[deleted_user_' || id || ']', email = NULL, avatar_url = NULL, is_deleted = TRUE WHERE id = $id
-    Action->>DB: UPDATE `posts` SET author_id = $id (retains anonymized author reference)
+    Action->>DB: UPDATE `users` SET username = NULL, email = NULL, image = NULL, is_deleted = TRUE WHERE id = $id
+    Action->>DB: Replace authored posts and comments with deleted placeholders and clear private tracking data
     Action->>DB: COMMIT TRANSACTION
     Action-->>Settings: Destroy session cookies
     Settings-->>User: Redirect to / with notification "Account successfully deleted"

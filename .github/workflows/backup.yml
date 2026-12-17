@@ -1,0 +1,39 @@
+name: Private database backup
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '40 2 * * 0'
+permissions:
+  contents: read
+jobs:
+  backup:
+    if: vars.ANIVIO_BACKUPS_ENABLED == 'true'
+    environment: backup
+    runs-on: ubuntu-latest
+    steps:
+      - name: Export and encrypt
+        shell: bash
+        env:
+          PGDATABASE: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$PGDATABASE"
+          test "${#BACKUP_KEY}" -ge 32
+          umask 077
+          docker run --rm -e PGDATABASE postgres:18 pg_dump --format=custom --no-owner --no-privileges |
+            gpg --batch --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 -o "$RUNNER_TEMP/db.dump.gpg" 3<<<"$BACKUP_KEY"
+          test -s "$RUNNER_TEMP/db.dump.gpg"
+      - name: Store encrypted export in private backup bucket
+        shell: bash
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          BUCKET: ${{ secrets.BACKUP_BUCKET }}
+          ACCOUNT: ${{ secrets.R2_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          [[ "$ACCOUNT" =~ ^[a-f0-9]{32}$ ]]
+          test -n "$BUCKET"
+          aws s3 cp "$RUNNER_TEMP/db.dump.gpg" "s3://$BUCKET/anivio/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.dump.gpg" --endpoint-url "https://$ACCOUNT.r2.cloudflarestorage.com" --only-show-errors

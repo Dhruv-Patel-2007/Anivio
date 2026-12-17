@@ -1,12 +1,26 @@
 # Anivio — Documentation Index
 
+New teammates can start with the [project context and handover](../CONTEXT.md) for the current implementation, setup options and open work.
+
 > **Single Source of Truth (SSOT) Architecture**  
-> Status: **CONSOLIDATED BASELINE (Version 1.0)**  
-> Last Updated: 12 November 2026
+> Status: Implementation in progress · 16 December 2026
+
+## Ice implementation notes
+
+This index covers six design and engineering specifications. Their requirements describe release targets. See DEVELOPMENT for current implementation status. FR-027, FR-032, FR-034 and FR-039 are reserved. The five original workflow diagrams cover WF-002, 004, 007, 009 and 014.
 
 This directory serves as the **Single Source of Truth (SSOT)** for the Anivio Anime Community Platform. The documentation is organized into **6 cohesive, domain-focused core documents** designed to eliminate cross-file fragmentation while preserving complete technical and architectural depth.
 
 ---
+
+## Release navigation
+
+- [Staging credentials, OAuth callbacks and backup recovery](OPERATIONS.md#hosted-configuration)
+- [Milestone evidence and remaining release gates](DEVELOPMENT.md#ice-implementation-notes)
+- [Current schema and route contracts](BACKEND.md#ice-implementation-notes)
+- [Metadata decision and deployment boundaries](ARCHITECTURE.md#ice-implementation-notes)
+
+The implementation notes supersede conflicting historical baseline examples. Use the executable migrations for actual SQL and the lockfile for installed versions.
 
 ## 1. Documentation Map & Topic Ownership
 

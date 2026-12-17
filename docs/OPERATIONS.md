@@ -1,12 +1,38 @@
 # Anivio — Security, Testing, Infrastructure & Operations
 
 > **Single Source of Truth (SSOT) for Application Hardening, QA Test Suite, Deployment & CI/CD**  
-> Status: **LOCKED BASELINE (Version 1.0)**  
-> Last Updated: 12 November 2026
+> Status: Implementation in progress · 16 December 2026
+
+## Ice implementation notes
+
+Local preview uses in-memory PGlite when DATABASE_URL is absent in development. Data resets on restart. Set LIVE_METADATA=true for live local reads. Configure DATABASE_URL, AUTH_SECRET, both OAuth providers and Upstash for staging. Apply pnpm seed with DATABASE_URL exported in the shell. Use a private R2 bucket with a delivery endpoint restricted to the posts/ prefix. Deny public access to staging/, configure same-origin PUT CORS and expire staged objects after 24 hours. Schedule an authenticated POST to /api/cron/daily for cleanup. Use Tenrai only with timestamped snapshots. Tests use pnpm test and pnpm exec playwright test. Provider terms, hosting limits, backups, Sentry, R2 and production monitoring must be verified before launch. Cost estimates below are planning assumptions.
 
 This document specifies the operational lifecycle of the Anivio Anime Community Platform. It defines security controls, role-based access models, automated testing layers, hosting architecture, environment configurations, CI/CD pipelines, and disaster recovery strategies.
 
 ---
+
+## Hosted configuration
+
+Use a separate staging project and database branch. Keep credentials out of source control, chat, screenshots and build logs. The local .env.local file is ignored. Replace local secrets with independent random secrets for each deployed environment.
+
+| Service | Required settings or access |
+|---|---|
+| Vercel | Linked repository, Vercel project and team access, confirmed HTTPS origin in NEXT_PUBLIC_SITE_URL and DNS access for the selected domain |
+| Neon | DATABASE_URL for the target database with TLS. Ensure the migration role can install citext, pg_trgm and ltree. Use a limited application role after migration. |
+| Auth.js | AUTH_SECRET with at least 32 random characters, AUTH_GOOGLE_ID, AUTH_GOOGLE_SECRET, AUTH_DISCORD_ID and AUTH_DISCORD_SECRET |
+| Upstash | UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN with read/write and script access |
+| Cloudflare | R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_PUBLIC_URL. Restrict access keys to this bucket. Serve only posts/ on a separate HTTPS media origin. Keep staging/ private. Permit browser PUT from the exact app origin with Content-Type. |
+| Scheduling and telemetry | Separate CRON_SECRET of at least 32 random characters, plus SENTRY_DSN for server errors |
+| Metadata | TENRAI_BASE_URL defaults to https://api.tenrai.org/v1. No AniList credentials are used. |
+
+Register the following exact OAuth redirects for each environment. Replace the example host with the deployed origin.
+
+- https://app.example.com/api/auth/callback/google
+- https://app.example.com/api/auth/callback/discord
+
+Run pnpm preflight, then pnpm seed with the migration role. Switch back to runtime credentials before pnpm verify:services. The latter reads schema versions, performs a Redis ping, checks bucket access and verifies a known anime ID. It does not test OAuth, protected media delivery or Sentry event arrival. Test those independently in staging. Confirm /api/health returns 200, anonymous cron calls return 403, and Vercel invokes the daily GET at 03:15 UTC. Monitor cleanup retries and provider pauses.
+
+Use a dedicated release operator account. After OAuth onboarding, verify its user ID directly in the target database and grant only that ID the admin role. Test moderation in a separate non-admin session before granting additional access.
 
 ## 1. Security Architecture & Threat Defenses
 
@@ -54,6 +80,10 @@ This document specifies the operational lifecycle of the Anivio Anime Community 
 
 ## 2. Quality Assurance & Testing Plan
 
+The current Vitest suite checks migrations and repeatable seeding on PGlite, Wilson ordering, duplicate votes, depth constraints and restricted editor input. Playwright covers onboarding, saving, posting, anime previews, replies, independent reports, moderation and episode reuse. The broader suite below is a release target.
+
+Use `k6 run -e BASE_URL=<isolated-test-origin> -e THREAD_PATH=<seeded-thread-path> scripts/load.js` only against an isolated deployment with a 1,000-comment fixture. Compare the HTTP waiting time to server traces before claiming the server rendering budget.
+
 ### 2.1 Test Architecture
 Anivio enforces a high-value, layered test suite running on every pull request:
 
@@ -84,7 +114,7 @@ Anivio enforces a high-value, layered test suite running on every pull request:
 
 ## 3. Infrastructure & Hosting Topology
 
-Anivio is deployed as a zero-cost modular monolith during MVP launch:
+Anivio targets a modular monolith. Verify provider plan limits and costs before launch:
 
 ```mermaid
 flowchart TD
@@ -111,13 +141,13 @@ flowchart TD
 - **Cache**: Upstash Redis (Serverless HTTP REST client).
 - **Object Storage**: Cloudflare R2 (10 GB free tier, **zero egress bandwidth fees**).
 - **Telemetry**: Sentry (Developer free tier).
-- **Total Initial Cost**: **$0.00 / month**.
+- **Cost** depends on account eligibility, region and usage.
 
 ---
 
 ## 4. Environment Variables Specification
 
-All configuration values are environment-driven and strictly validated at boot time via Zod (`src/lib/env.ts`):
+All configuration values are environment-driven and strictly validated at boot time via Zod (`scripts/environment.mjs`):
 
 | Variable Name | Purpose & Usage | Secret? | Target Environment |
 |---|---|---|---|
@@ -134,11 +164,9 @@ All configuration values are environment-driven and strictly validated at boot t
 | `R2_SECRET_ACCESS_KEY` | Cloudflare R2 S3 Secret Access Key | **YES** | Local, Vercel Preview, Production |
 | `R2_BUCKET` | R2 Bucket Name (`anivio-uploads-prod`) | No | Local, Vercel Preview, Production |
 | `R2_PUBLIC_URL` | Public CDN delivery origin (`https://media.anivio.app`) | No | Local, Vercel Preview, Production |
-| `METADATA_PROVIDER` | Active adapter toggle (`tenrai` \| `anilist`) | No | Local, Vercel Preview, Production |
 | `TENRAI_BASE_URL` | Primary Tenrai API endpoint URL | No | Local, Vercel Preview, Production |
-| `ANILIST_ENDPOINT` | Fallback AniList GraphQL endpoint URL | No | Local, Vercel Preview, Production |
 | `CRON_SECRET` | Shared secret authorizing `/api/cron/daily` | **YES** | Vercel Environment Settings |
-| `SENTRY_DSN` | Sentry project DSN for client/server telemetry | No | Local, Vercel Preview, Production |
+| `SENTRY_DSN` | Sentry project DSN for server errors | No | Local, Vercel Preview, Production |
 | `NEXT_PUBLIC_SITE_URL`| Canonical site origin (`https://anivio.app`) | No | Local, Vercel Preview, Production |
 
 ---
@@ -146,22 +174,19 @@ All configuration values are environment-driven and strictly validated at boot t
 ## 5. CI/CD Pipeline & Migration Policy
 
 ### 5.1 GitHub Actions Workflow
-Every pull request to `main` must pass automated quality gates:
-1. `pnpm install --frozen-lockfile` (Lockfile drift verification).
-2. `tsc --noEmit` (Strict TypeScript verification).
-3. ESLint & Prettier format check.
-4. Vitest unit and integration test suite.
-5. Drizzle migration drift check against an isolated Neon database branch.
-6. Next.js production build and bundle size assertion (< 180 KB).
-7. Playwright E2E test execution against preview deployment.
+Run `pnpm budget` after each production build to estimate gzipped JavaScript from the shared route manifest. This does not measure interaction downloads or browser rendering time.
+
+The checks workflow installs the frozen dependency graph, type-checks, runs Vitest, applies migrations twice against a disposable PostgreSQL 16 service, checks concurrent writes and builds the app. Playwright exercises the development preview with Chrome and axe. Hosted staging checks and performance budgets remain separate release gates.
 
 ### 5.2 Forward-Only Database Migrations
 - Applied migrations are **immutable**. Corrections are made via a new forward migration.
 - All migrations must maintain backward compatibility with the previous application deployment (e.g. new columns must be `NULLABLE` or declare defaults).
-- **Rollback Guarantee**: Application code can be reverted instantly in Vercel (< 30 seconds) without breaking against the database schema.
+- Roll back the app to the previous compatible deployment if release checks fail. Do not reverse applied SQL migrations. Verify health and sign-in after rollback.
 
-### 5.3 Backup & Recovery
-- **Point-in-Time Recovery (PITR)**: Neon automated 7-day continuous PITR.
-- **Weekly Logical Dump**: GitHub Actions executes a scheduled `pg_dump` every Sunday night, encrypted and archived to Cloudflare R2 with a 30-day retention policy.
-- **Spending Caps**: Hard billing alerts configured on Vercel ($20 spend cap), Neon (2 CU max), and Upstash (hard block at free limit).
+### 5.3 Backup and recovery
 
+1. Confirm the actual Neon restore window. Configure a separate private backup bucket with a 30-day lifecycle policy. Never use the public media endpoint for backups.
+2. Configure the protected GitHub backup environment with BACKUP_DATABASE_URL (direct read connection), BACKUP_KEY (independent encryption passphrase of at least 32 characters), BACKUP_BUCKET, R2_ACCOUNT_ID, BACKUP_ACCESS_KEY_ID and BACKUP_SECRET_ACCESS_KEY. Retain an independent copy of the encryption secret in a password manager.
+3. Set the repository variable ANIVIO_BACKUPS_ENABLED to true after approving the destination. The weekly workflow runs Sunday at 02:40 UTC and supports manual testing. Verify the first encrypted export.
+4. Restore an export into an empty isolated database. Decrypt using GPG and pipe into pg_restore with --no-owner, --no-privileges and --exit-on-error. Verify row counts, migration versions, login isolation, feed ordering and thread continuity. Record duration and recovery point. Treat database exports as sensitive and protect media separately.
+5. Validate billing thresholds and alert delivery for all hosted dependencies before public launch.

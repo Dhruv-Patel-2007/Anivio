@@ -1,10 +1,38 @@
 # Anivio
 
+[Team handover and implementation status](CONTEXT.md) covers local setup, the demo, feature ownership, verified integrations and remaining release checks.
+
 **Where anime discovery meets community discussion.**
+
+## Ice release preparation
+
+Anivio connects seasonal discovery, private tracking and community discussions. Start at /, browse /season or /top, and join conversations at /feed and /communities.
+
+Use Node 22 and pnpm 12. Run the following in the checkout.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open http://localhost:3000 and choose Sign in → Try a local account. The development preview uses temporary PostgreSQL data and a Fall 2026 sample. Artwork loads from MyAnimeList. Restarting clears local edits. For persistent PostgreSQL, export DATABASE_URL and run pnpm seed before starting. Configure OAuth and other services using .env.example.
+
+Run pnpm check, pnpm test, pnpm exec playwright test and pnpm build. See [implementation status](docs/DEVELOPMENT.md) for unfinished release gates. Ice shader and glyphs adapted from Kedhareswer Naidu’s Mosaic Prompt Template. See THIRD_PARTY_NOTICES.
+
+## Staging and release
+
+Use the [credential checklist](docs/OPERATIONS.md#hosted-configuration) to configure an isolated staging environment. Keep secrets in the hosting service or ignored .env.local. Run these commands only against an authorized staging database.
+
+1. `pnpm preflight` validates keys and formats without displaying values.
+2. `pnpm seed` applies the numbered migrations and inserts starter content.
+3. `pnpm verify:services` checks the schema, Redis, R2 and a known Tenrai ID.
+4. `pnpm check`, `pnpm test`, `pnpm build` and `pnpm e2e` cover local checks. Run the browser suite separately in a clean development environment without hosted credentials.
+
+Production refuses incomplete configuration. The local sample and temporary accounts are development features. See [release gates](docs/DEVELOPMENT.md) for live validation work.
 
 ## Overview
 
-Anivio is a centralized anime community platform that unifies structured anime metadata with dynamic, community-driven social discussion. The key differentiator is **Contextualized Social Discovery** — anime shows, characters, and episodes are treated as live interactive entities within the social feed. Inline tag cards, hover cards with metadata, and one-click watchlist actions turn every mention of an anime into an actionable object.
+Anivio is a centralized anime community platform that unifies structured anime metadata with dynamic, community-driven social discussion. The key differentiator is **Contextualized Social Discovery** — anime tags connect discussions to show details and private tracking. Inline tag cards, hover cards with metadata, and one-click watchlist actions turn every mention of an anime into an actionable object.
 
 ## The Problem
 
@@ -20,7 +48,7 @@ Bridge the gap between discourse and database. Every anime mentioned in a post i
 - **Wilson Score confidence ranking** for trustworthy community ratings
 - **Community-driven discussion** with rich-text posts and nested comments
 
-## Features (MVP)
+## MVP targets
 
 - **Authentication** — OAuth via Google and Discord
 - **Anime Discovery** — Season browser, top charts, search, and detailed show pages
@@ -51,7 +79,7 @@ Real-time chat · Direct messages · Native payments · Video hosting · Custom 
 | Auth | Auth.js (Google, Discord) |
 | Cache / Rate Limiting | Upstash Redis |
 | Object Storage | Cloudflare R2 |
-| Anime Metadata | Tenrai API v1 (primary), AniList (secondary) |
+| Anime Metadata | Tenrai API v1 with PostgreSQL snapshots |
 | Editor | Tiptap (restricted schema) |
 | Testing | Vitest + Playwright |
 | Monitoring | Sentry |
@@ -71,14 +99,14 @@ flowchart TD
     Drizzle --> PG["PostgreSQL (Neon)"]
     MetaLayer --> Redis["Upstash Redis"]
     MetaLayer -->|"Cache Miss"| Tenrai["Tenrai API v1"]
-    MetaLayer -->|"Fallback"| AniList["AniList API"]
+    MetaLayer -->|"Last known data"| PG
     NextJS --> R2["Cloudflare R2"]
 ```
 
-## Repository Structure (PROPOSED)
+## Repository Structure
 
 > [!NOTE]
-> This structure is proposed and not yet implemented. It will be created during Milestone 1.
+> This is the target structure.
 
 ```
 src/
@@ -95,9 +123,9 @@ docs/            # Project documentation
 
 ## Screenshots
 
-Screenshots will be added as the UI is implemented.
+The discovery Playwright test captures 320, 390, 768, 1024 and 1440px viewports in `test-results/`.
 
-## Prerequisites
+## Hosted deployment prerequisites
 
 - [Node.js](https://nodejs.org/) 22+
 - [pnpm](https://pnpm.io/)
@@ -107,45 +135,13 @@ Screenshots will be added as the UI is implemented.
 - Google OAuth credentials
 - Discord OAuth credentials
 
-## Getting Started
+## Configuration
 
-> [!IMPORTANT]
-> The project is not yet initialized. Setup instructions will be added after Milestone 1 is complete.
-
-See [docs/OPERATIONS.md](docs/OPERATIONS.md) for full deployment and environment setup details.
-
-## Environment Variables
-
-See [docs/OPERATIONS.md](docs/OPERATIONS.md) for the full variable reference.
-
-| Variable |
-|---|
-| `DATABASE_URL` |
-| `NEXTAUTH_URL` |
-| `NEXTAUTH_SECRET` |
-| `GOOGLE_CLIENT_ID` |
-| `GOOGLE_CLIENT_SECRET` |
-| `DISCORD_CLIENT_ID` |
-| `DISCORD_CLIENT_SECRET` |
-| `UPSTASH_REDIS_REST_URL` |
-| `UPSTASH_REDIS_REST_TOKEN` |
-| `CLOUDFLARE_R2_ACCESS_KEY_ID` |
-| `CLOUDFLARE_R2_SECRET_ACCESS_KEY` |
-| `CLOUDFLARE_R2_BUCKET_NAME` |
-| `CLOUDFLARE_R2_ENDPOINT` |
-| `TENRAI_API_KEY` |
-| `TENRAI_API_BASE_URL` |
-| `SENTRY_DSN` |
-| `NEXT_PUBLIC_APP_URL` |
+See [.env.example](.env.example) and [operations](docs/OPERATIONS.md).
 
 ## Database
 
 See [docs/BACKEND.md](docs/BACKEND.md) for the full schema, migrations, and database architecture documentation.
-
-## Development Commands
-
-> [!NOTE]
-> Commands will be documented after project initialization in Milestone 1.
 
 ## Testing
 
@@ -163,13 +159,13 @@ See [docs/OPERATIONS.md](docs/OPERATIONS.md) for infrastructure, CI/CD, and depl
 | [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) | Product vision, functional specs (`FR-001`–`FR-041`), and user interaction workflows |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Technology choices, directory structure, and Architecture Decision Records (ADRs) |
 | [docs/BACKEND.md](docs/BACKEND.md) | PostgreSQL schemas, `ltree` functions, Server Actions, and Metadata API contracts |
-| [docs/DESIGN.md](docs/DESIGN.md) | Design tokens, typography, 30 component specifications, and 10 page layouts |
+| [docs/DESIGN.md](docs/DESIGN.md) | Design tokens, typography, 32 component specifications, and 10 page layouts |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Security controls, QA testing suite, hosting topology, environment variables, and CI/CD |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Milestones M0–M9 task board, engineering standards, and release changelog |
 
 ## Project Status
 
-🚧 **Pre-development** — Documentation baseline established. No application code has been written yet.
+Development preview. Production launch pending.
 
 ## Contributing
 

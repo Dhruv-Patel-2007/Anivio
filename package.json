@@ -1,0 +1,52 @@
+{
+  "name": "anivio",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
+    "start": "next start",
+    "test": "vitest run",
+    "budget": "node scripts/bundle.cjs",
+    "check": "tsc --noEmit",
+    "seed": "node --env-file-if-exists=.env.local scripts/seed.mjs",
+    "verify:services": "node --env-file-if-exists=.env.local scripts/connectivity.mjs",
+    "preflight": "node --env-file-if-exists=.env.local scripts/environment.mjs",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@auth/drizzle-adapter": "latest",
+    "@aws-sdk/client-s3": "latest",
+    "@aws-sdk/s3-request-presigner": "latest",
+    "@electric-sql/pglite": "latest",
+    "@fontsource-variable/inter": "latest",
+    "@fontsource-variable/space-grotesk": "latest",
+    "@fontsource/jetbrains-mono": "latest",
+    "@sentry/node": "^11.27.0",
+    "@tiptap/pm": "latest",
+    "@tiptap/react": "latest",
+    "@tiptap/starter-kit": "latest",
+    "@upstash/redis": "latest",
+    "autoprefixer": "latest",
+    "drizzle-orm": "latest",
+    "lucide-react": "latest",
+    "next": "16",
+    "next-auth": "beta",
+    "postcss": "latest",
+    "postgres": "latest",
+    "react": "19",
+    "react-dom": "19",
+    "sharp": "^0.35.6",
+    "tailwindcss": "3",
+    "zod": "latest"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "latest",
+    "@types/node": "22",
+    "@types/react": "19",
+    "@types/react-dom": "19",
+    "prettier": "latest",
+    "typescript": "5",
+    "vitest": "latest"
+  }
+}
