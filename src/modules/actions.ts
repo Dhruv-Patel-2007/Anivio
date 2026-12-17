@@ -81,7 +81,8 @@ export async function act(f: FormData) {
     if (op === "logout") {
       if (!demo) await signOut({ redirectTo: "/" });
       await q('delete from sessions where "userId"=$1', uid);
-      (await cookies()).delete("local");
+      const jar = await cookies();
+      jar.delete("local");
       redirect("/");
     }
     if (!user.username) {
@@ -97,6 +98,22 @@ export async function act(f: FormData) {
         uid,
       );
       redirect(back);
+    }
+    if (op === "preferences") {
+      const sort = z.enum(["Hot", "New", "Best"]).parse(v("sort") || "Hot");
+      const view = z.enum(["list", "grid"]).parse(v("view") || "list");
+      const jar = await cookies();
+      const opts = {
+        httpOnly: true,
+        sameSite: "lax" as const,
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: 60 * 60 * 24 * 365,
+      };
+      jar.set("pref_sort", sort, opts);
+      jar.set("pref_view", view, opts);
+      revalidatePath("/", "layout");
+      redirect("/me/settings?saved=1");
     }
     const age = (Date.now() - Number(new Date(user.created_at))) / 86400000;
     const limit: Record<string, number> = {
@@ -177,6 +194,9 @@ export async function act(f: FormData) {
           "update users set username=null,email=null,image=null,name=null,is_deleted=true where id=$1",
           uid,
         );
+        const jar = await cookies();
+        jar.delete("pref_sort");
+        jar.delete("pref_view");
         to = "/";
       }
       if (op === "read")

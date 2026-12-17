@@ -1,4 +1,5 @@
 import { episodes } from "@/modules/metadata";
+import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { viewer } from "@/auth";
 import { q, demo, Row } from "@/lib/db";
@@ -79,6 +80,11 @@ export default async function Page({ params, searchParams }: Params) {
     );
   const me = await viewer(),
     uid = me?.id,
+    jar = await cookies(),
+    prefSortRaw = jar.get("pref_sort")?.value,
+    prefSort =
+      prefSortRaw === "New" || prefSortRaw === "Best" ? prefSortRaw : "Hot",
+    prefView = jar.get("pref_view")?.value === "grid" ? "grid" : "list",
     profile = me?.username
       ? "/u/" + me.username
       : "/auth/signin?back=" +
@@ -188,10 +194,11 @@ export default async function Page({ params, searchParams }: Params) {
       </>
     );
   const posts = async (where = "true", args: any[] = [], limit = 30) => {
+    const activeSort = s.sort || prefSort;
     const order =
-      s.sort === "New"
+      activeSort === "New"
         ? "created_at"
-        : s.sort === "Best"
+        : activeSort === "Best"
           ? "wilson_lower"
           : "hot_rank";
     const paginate = limit === 30 && where !== "id=$1";
@@ -655,7 +662,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
             <div className="line">
               {["Hot", "New", "Best"].map((t) => (
                 <a
-                  className={(s.sort || "Hot") === t ? "active" : ""}
+                  className={(s.sort || prefSort) === t ? "active" : ""}
                   key={t}
                   href={"?sort=" + t}
                 >
@@ -695,6 +702,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
       if (!u) notFound();
       if (sub === "watchlist") {
         if (u.id !== uid) notFound();
+        const activeView = s.view || prefView;
         const shows = await Promise.all(
           watch
             .filter((w) => !s.status || w.status === s.status)
@@ -710,18 +718,18 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
                 {options(["watching", "planned", "completed", "dropped"])}
               </select>
               <button>Filter</button>
-              <a href={link({ view: s.view === "grid" ? "list" : "grid" })}>
+              <a href={link({ view: activeView === "grid" ? "list" : "grid" })}>
                 Switch view
               </a>
             </form>
             {!watch.length && <a href="/">Discover a show to save →</a>}
-            <div className={s.view === "grid" ? "grid" : ""}>
+            <div className={activeView === "grid" ? "grid" : ""}>
               {shows
                 .filter((a) =>
                   a?.title.toLowerCase().includes((s.q || "").toLowerCase()),
                 )
                 .map((a) =>
-                  s.view === "grid" ? (
+                  activeView === "grid" ? (
                     card(a)
                   ) : (
                     <div className="row" key={a.id}>
@@ -756,23 +764,120 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
         </>
       );
     }
-    if (section === "me" && me)
+    if (section === "me" && me) {
+      const [[accountInfo], providers, [sessionCount]] = await Promise.all([
+        q("select email,karma from users where id=$1", uid),
+        q(
+          'select provider from accounts where "userId"=$1 order by provider',
+          uid,
+        ),
+        q(
+          'select count(*)::int n from sessions where "userId"=$1 and expires>now()',
+          uid,
+        ),
+      ]);
+      const joinedCount = communities.filter((c) => c.role).length;
       return (
-        <>
+        <div className="reading">
           <h1>Settings · {me.username}</h1>
-          {button("logout", "Sign out")}
-          <h2>Delete account</h2>
-          <form action={act}>
-            {hidden("delete")}
-            <input
-              name="title"
-              aria-label="Type DELETE MY ACCOUNT"
-              placeholder="DELETE MY ACCOUNT"
-            />
-            <button>Delete permanently</button>
-          </form>
-        </>
+          <section className="panel">
+            <h2>Account information</h2>
+            <p className="copy">
+              <small>Only visible to you. Private details stay off your public profile.</small>
+            </p>
+            <div className="row">
+              <span>Username</span>
+              <a href={"/u/" + me.username}>@{me.username} →</a>
+            </div>
+            {accountInfo?.email && (
+              <div className="row">
+                <span>Email (private)</span>
+                <span>{accountInfo.email}</span>
+              </div>
+            )}
+            <div className="row">
+              <span>Role</span>
+              <span>{me.role}</span>
+            </div>
+            <div className="row">
+              <span>Karma</span>
+              <span>{accountInfo?.karma ?? 0}</span>
+            </div>
+            <div className="row">
+              <span>Member since</span>
+              <span>{new Date(me.created_at).toLocaleDateString("en-GB")}</span>
+            </div>
+            <div className="row">
+              <span>Sign-in method</span>
+              <span>
+                {providers.length
+                  ? providers.map((p) => p.provider).join(", ")
+                  : demo
+                    ? "Local preview account"
+                    : "None linked"}
+              </span>
+            </div>
+            <div className="row">
+              <span>Active sessions</span>
+              <span>{sessionCount?.n ?? 0}</span>
+            </div>
+            <div className="row">
+              <span>Saved shows</span>
+              <a href={list}>{watch.length} in watchlist →</a>
+            </div>
+            <div className="row">
+              <span>Joined communities</span>
+              <a href="/communities">{joinedCount} joined →</a>
+            </div>
+          </section>
+          <section className="panel">
+            <h2>Preferences</h2>
+            {s.saved === "1" && (
+              <p role="status">
+                <small>Preferences saved.</small>
+              </p>
+            )}
+            <form className="stack" action={act}>
+              {hidden("preferences")}
+              <label>
+                Default feed sort
+                <select name="sort" defaultValue={prefSort}>
+                  {options(["Hot", "New", "Best"])}
+                </select>
+              </label>
+              <label>
+                Default watchlist view
+                <select name="view" defaultValue={prefView}>
+                  <option value="list">List</option>
+                  <option value="grid">Grid</option>
+                </select>
+              </label>
+              <button className="primary">Save preferences</button>
+            </form>
+          </section>
+          <section className="panel">
+            <h2>Session</h2>
+            {button("logout", "Sign out")}
+            <h2>Delete account</h2>
+            <p>
+              <small>
+                Permanently deletes your sessions, linked providers, watchlist,
+                and notifications, and removes your authored posts and comments.
+              </small>
+            </p>
+            <form className="line" action={act}>
+              {hidden("delete")}
+              <input
+                name="title"
+                aria-label="Type DELETE MY ACCOUNT"
+                placeholder="DELETE MY ACCOUNT"
+              />
+              <button>Delete permanently</button>
+            </form>
+          </section>
+        </div>
       );
+    }
     if (section === "notifications" && uid)
       return (
         <>
