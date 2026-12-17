@@ -54,7 +54,20 @@ export async function act(f: FormData) {
     spoiler = f.has("spoiler");
   const back = /^\/(?![\/\\])[^\\\s]*$/.test(v("back")) ? v("back") : "/";
   const user = await viewer();
-  let to = "";
+  const prefCookieOpts = {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+  };
+  const clearPrefs = async () => {
+    const jar = await cookies();
+    const expired = { ...prefCookieOpts, maxAge: 0 };
+    jar.set("pref_sort", "", expired);
+    jar.set("pref_view", "", expired);
+  };
+  let to = "",
+    deletedAccount = false;
   try {
     if (op === "login") {
       if (!demo)
@@ -79,10 +92,10 @@ export async function act(f: FormData) {
     if (!user) redirect("/auth/signin?back=" + encodeURIComponent(back));
     const uid = user.id;
     if (op === "logout") {
+      await clearPrefs();
       if (!demo) await signOut({ redirectTo: "/" });
       await q('delete from sessions where "userId"=$1', uid);
-      const jar = await cookies();
-      jar.delete("local");
+      (await cookies()).delete("local");
       redirect("/");
     }
     if (!user.username) {
@@ -103,13 +116,7 @@ export async function act(f: FormData) {
       const sort = z.enum(["Hot", "New", "Best"]).parse(v("sort") || "Hot");
       const view = z.enum(["list", "grid"]).parse(v("view") || "list");
       const jar = await cookies();
-      const opts = {
-        httpOnly: true,
-        sameSite: "lax" as const,
-        secure: process.env.NODE_ENV === "production",
-        path: "/",
-        maxAge: 60 * 60 * 24 * 365,
-      };
+      const opts = { ...prefCookieOpts, maxAge: 60 * 60 * 24 * 365 };
       jar.set("pref_sort", sort, opts);
       jar.set("pref_view", view, opts);
       revalidatePath("/", "layout");
@@ -194,9 +201,7 @@ export async function act(f: FormData) {
           "update users set username=null,email=null,image=null,name=null,is_deleted=true where id=$1",
           uid,
         );
-        const jar = await cookies();
-        jar.delete("pref_sort");
-        jar.delete("pref_view");
+        deletedAccount = true;
         to = "/";
       }
       if (op === "read")
@@ -519,6 +524,7 @@ export async function act(f: FormData) {
         }
       }
     });
+    if (deletedAccount) await clearPrefs();
   } catch (e) {
     if ((e as { digest?: string }).digest?.startsWith("NEXT_REDIRECT")) throw e;
     redirect("/problem?back=" + encodeURIComponent(back));

@@ -783,7 +783,10 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
           <section className="panel">
             <h2>Account information</h2>
             <p className="copy">
-              <small>Only visible to you. Private details stay off your public profile.</small>
+              <small>
+                Only visible to you. Private details stay off your public
+                profile.
+              </small>
             </p>
             <div className="row">
               <span>Username</span>
@@ -811,7 +814,13 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
               <span>Sign-in method</span>
               <span>
                 {providers.length
-                  ? providers.map((p) => p.provider).join(", ")
+                  ? providers
+                      .map(
+                        (p) =>
+                          String(p.provider).charAt(0).toUpperCase() +
+                          String(p.provider).slice(1),
+                      )
+                      .join(", ")
                   : demo
                     ? "Local preview account"
                     : "None linked"}
@@ -837,7 +846,11 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
                 <small>Preferences saved.</small>
               </p>
             )}
-            <form className="stack" action={act}>
+            <form
+              key={prefSort + ":" + prefView}
+              className="stack"
+              action={act}
+            >
               {hidden("preferences")}
               <label>
                 Default feed sort
