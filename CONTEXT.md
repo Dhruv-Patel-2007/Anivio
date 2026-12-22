@@ -1,10 +1,10 @@
 # Anivio | Team handover and implementation context
 
-**17 December 2026 · Repository reviewed at Git revision `5400187` · Three-person project**
+**M2 handover · Code reviewed through `5a1f869` · Three-person project**
 
 Anivio helps people discover seasonal anime, track what they watch and find recommendations inside conversations. A reader can open a show mentioned in a post, save it without leaving the discussion, then join a thread for an episode. This is the main flow to demonstrate and protect when changing the app.
 
-**Current state** — A working development application with a tested local Google sign-in backed by Neon. The repository contains work across M0–M9. Hosted staging, recovery and public launch remain open. This document describes the code at the revision above. The longer specifications also contain future requirements.
+**Current state** — Local Google and Discord authentication passed with separate accounts on the recreated development database. The [M2 test record](docs/DEVELOPMENT.md#m2-verification-and-regression-checks) covers the reply and 404 fixes. Hosted staging, recovery and launch remain open.
 
 ## Project progress at a glance
 
@@ -27,9 +27,9 @@ Checked items describe code in the repository. See [verification evidence](#evid
 | Area | Current limitation | Next change or decision |
 |---|---|---|
 | Provider fallback | Tenrai and stored snapshots are available. AniList is absent. | Confirm whether the second provider remains in scope. If retained, validate usage terms and exact MAL ID matching before integration. |
-| Discovery layout | Trending discussions follow 18 posters by default. The archive uses a fixed year list. | Place discussions after two rows at each breakpoint and generate archive years from supported seasons. |
-| Catalogue results | Filtering and sorting apply to one provider page. Top rankings restart at 1 on later pages. | Preserve rank across pages and avoid hiding later matches when a filtered page is empty. |
-| Account settings | The screen offers sign-out and deletion. | Add the planned account information and preference controls. Keep private details out of public profiles. |
+| Discovery layout | The trending section uses grid row three and season options are dynamic. | Recheck short, filtered grids and narrow screens. |
+| Catalogue results | Ranking uses page offsets. Filters apply to one provider page. Episode fetching now follows up to 20 pages and deduplicates results. | Check sparse episode data, partial outages and cross-page filtering. |
+| Account settings | Private account details, default feed sort and watchlist layout are available. | Check preferences on shared devices after switching accounts. |
 | Product measurement | The app has error monitoring code. The discussion-to-save conversion is unmeasured. | Define privacy-conscious aggregate counts for preview opens and saves originating from previews. |
 
 ### What we still need to configure and verify
@@ -37,7 +37,8 @@ Checked items describe code in the repository. See [verification evidence](#evid
 Work through these checks in milestone order. Record the date, environment and result when closing each item. The [milestone table](#11-milestone-status-and-open-work) has the detailed acceptance work.
 
 - [ ] **M0–M1** — Confirm provider permissions and quotas, reproduce a clean build, check the Ice layout at all five target widths and deploy an isolated preview.
-- [ ] **M2** — Finish the Google username flow, reload a saved watchlist, confirm isolation with a second account, test session expiry and revocation, then configure and test Discord.
+- [x] **M2 local** — Both providers, onboarding, isolation, session revocation, expiry and deletion tested.
+- [ ] **M2 hosted** — Verify callbacks and provider revocation on isolated staging.
 - [ ] **M3–M4** — Test real seasonal and episode data through an outage. Connect Upstash and R2 in staging. Verify image publishing, rejected uploads and abandoned-file cleanup.
 - [ ] **M5–M6** — Exercise a 1,000-comment conversation under load, concurrent votes and episode creation. Test saving a tagged anime on mobile and tracking a show with an unknown episode count.
 - [ ] **M7–M8** — Verify moderator boundaries, new-account limits, Redis failure behavior, notifications, cron execution and Sentry delivery. Complete accessibility, performance and policy reviews.
@@ -63,10 +64,10 @@ Work through these checks in milestone order. Record the date, environment and r
 |---|---|
 | Local app connected to Neon | Verified from one development machine. Three migrations recorded and 30 visible posts returned. |
 | Google OAuth | The initial token exchange failed with `invalid_client`. After replacing the secret and restarting, Google returned to Anivio's username onboarding screen. A read-only Neon check changed from no linked Google account or active session to a linked account with an unexpired session. |
-| Onboarding and persistence | Username completion, return visits after expiry, a second Google account and deployment-domain callbacks still need separate checks. A local login does not sign teammates in. |
-| TypeScript and Vitest | Rechecked on 17 December. Strict type check passed and all 9 tests in 5 files passed. |
-| Browser tests | Six Playwright tests recorded as passing on 16 December in [Development](docs/DEVELOPMENT.md). They used development fixtures. They were not rerun against Neon. |
-| Production | No production sign-off. A working login does not verify Discord, uploads, rate limiting, metadata availability, scheduled tasks, monitoring or backup recovery. |
+| Onboarding and persistence | Google and Discord had distinct users with one active session and one saved show each. The earlier disposable account was anonymized, including its post and seven comments. |
+| TypeScript and Vitest | Strict type checking and all 12 tests passed. |
+| Browser tests | All six Chrome tests passed on isolated PGlite. The suite checks concurrent replies, nested replies, profile deletion, private list status codes and accessibility. |
+| Production | Hosted OAuth, uploads, telemetry, rate limiting, recovery and release checks remain open. |
 
 ## 2. Run the project
 
@@ -121,7 +122,7 @@ Use disposable preview data for deletion and moderation demonstrations. Fresh ac
 | Route | Current purpose |
 |---|---|
 | `/` | Ice wordmark, search, seasonal poster grid, filters and two trending discussions inserted after the initial poster group. |
-| `/season` | Seasonal catalogue without the home discussion insert. The selector currently lists 2025–2027 and current season. |
+| `/season` | Seasonal catalogue without the home discussion insert. The selector generates season options dynamically. |
 | `/top` | Score-sorted rows with poster, rank and watchlist control. |
 | `/search` | Anime, Posts, Communities and Comments tabs. Try `/search?q=anime&tab=Posts`. |
 | `/anime/[malId]` | Show details, provider attribution, tracking, episodes and related posts. |
@@ -132,7 +133,7 @@ Use disposable preview data for deletion and moderation demonstrations. Fresh ac
 | `/auth/signin`, `/auth/onboarding` | Provider selection, local preview login, username selection and return destination. |
 | `/u/[username]` | Public identity and visible authored posts and comments. |
 | `/watchlist`, `/u/[username]/watchlist` | Personal shortcut and owner-only list or grid with status and title filters. |
-| `/me/settings`, `/notifications` | Sign out, account deletion, in-app replies and mentions with read state. |
+| `/me/settings`, `/notifications` | Account details, preferences, sign out, deletion, in-app replies and mentions with read state. |
 | `/mod`, `/mod/log` | Scoped report review and administrator audit history. |
 | `/about`, `/guidelines`, `/privacy`, `/terms` | Informational pages. Final policy review is outstanding. |
 | `/problem`, `/sitemap.xml` | Failure feedback and dynamic public route listing. |
@@ -145,7 +146,7 @@ The selected Ice theme uses midnight surfaces, pale ice-blue actions, a pixel wo
 
 The poster grid uses 2 columns below 640 px, 3 from 640, 4 from 768, 5 from 1024 and 6 from 1280. Discussion layouts use a 680 px column and 300 px sidebar. The detail layout allows a 720 px reading column. Reduced-motion styles, keyboard focus, loading, error and missing-page states are present. Verify mobile and keyboard behavior after any layout change.
 
-Season and page choose a provider collection. Genre and status filtering plus popularity, score and title sorting operate on the returned items. Results are page-local. The initial home group defaults to 18 items, so the trending insert does not always follow exactly two rows. The original dark editorial mockups are design history. Use the current Ice implementation for visual comparisons.
+Season and page select a provider collection. Genre, status and sort operate on the returned page. The grid places trending discussions on row three. A reply form disables submission while pending. Matching retries within 30 seconds under the same parent create one reply. Deleted profiles and inaccessible watchlists return HTTP 404.
 
 ### Identity, communities and writing
 
@@ -198,7 +199,7 @@ flowchart TD
 | Source | Responsibility |
 |---|---|
 | `src/app/[[...path]]/page.tsx` | Route dispatch, metadata, navigation, server queries, page composition, feeds and thread rendering. Main shared editing hotspot. |
-| [Layout](src/app/layout.tsx), [styles](src/app/style.css), [Sky](src/components/Sky.tsx), [Pixel](src/components/Pixel.tsx) | Fonts, tokens, breakpoints and the Ice identity. Loading, missing and error boundaries live under `src/app`. |
+| [Layout](src/app/layout.tsx), [styles](src/app/style.css), [Sky](src/components/Sky.tsx), [Pixel](src/components/Pixel.tsx) | Fonts, tokens, breakpoints and the Ice identity. The loading skeleton lives in `src/components/Loading.tsx`. |
 | [Interactive](src/components/Interactive.tsx) | Search suggestions, save dialog, spoiler reveal, anime previews, filters and posters. |
 | [Editor](src/components/Editor.tsx), [LazyEditor](src/components/LazyEditor.tsx), [Document](src/components/Document.tsx), [Upload](src/components/Upload.tsx) | Authoring, deferred editor loading, safe rendering and image selection. |
 | [Auth](src/auth.ts), [database](src/lib/db.ts), [limits](src/lib/limits.ts) | Identity, database selection, parameterized SQL, transactions and Redis token buckets. Drizzle supplies the Auth.js adapter. Most product queries use SQL through `q` and `atomic`. |
@@ -254,7 +255,7 @@ Share variable **names only**. Never commit or send `.env.local`, OAuth JSON fil
 |---|---|---|
 | Neon PostgreSQL | `DATABASE_URL` | Verified locally with Neon. Omit for preview. |
 | Auth.js and Google | `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Local callback, linked account and session verified. |
-| Discord | `AUTH_DISCORD_ID`, `AUTH_DISCORD_SECRET` | Provider wired. Live test pending. Local callback path is `/api/auth/callback/discord`. |
+| Discord | `AUTH_DISCORD_ID`, `AUTH_DISCORD_SECRET` | Verified locally with Neon. Local callback path is `/api/auth/callback/discord`. |
 | Public origin | `NEXT_PUBLIC_SITE_URL` | Local development uses localhost. Hosted validation requires HTTPS. Keep secrets out of public variables. |
 | Tenrai | `TENRAI_BASE_URL`, `LIVE_METADATA` | Optional base override. Preview can opt in with `LIVE_METADATA=true`. Persistent mode attempts live fetches on cache misses. |
 | Upstash | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Cache and limits implemented. Hosted behavior pending. |
@@ -313,7 +314,7 @@ Preserve the M0–M9 order for release decisions. Each row separates existing wo
 |---|---|---|
 | M0 · Provider preparation | Sample data, MAL validation and outage tests | Confirm live coverage, permissions, quotas and artwork rights. Decide whether another provider is required. |
 | M1 · Foundation | Next.js, Ice shell, grid, SQL migrations and CI definition | Verify clean builds, responsive screens and preview deployment. |
-| M2 · Identity | Auth.js, Google with Neon, Discord wiring, profiles, onboarding, deletion | Complete onboarding, test two independent users, Discord, revocation, expiry and staging callbacks. |
+| M2 · Identity | Local Google and Discord sessions, profile settings, private lists and deletion verified | Validate both callbacks and external provider revocation in staging. |
 | M3 · Discovery | Seasons, top, search, details, episodes and snapshots | Verify full pagination, global ranking, live outages and missing episode data. |
 | M4 · Publishing | Communities, editor, drafts, mentions, media handlers | Verify signed uploads end to end, rejected files, orphan cleanup and cross-user isolation. |
 | M5 · Discussion | Thread paths, voting, ranking, spoiler reveal and branch navigation | Verify order, concurrent writes and hosted latency under load. |

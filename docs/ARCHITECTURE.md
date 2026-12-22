@@ -5,6 +5,8 @@
 
 ## Ice implementation notes
 
+Profile routes under `/u` resolve access and existence before streaming. The shared page renders other sections inside a Suspense boundary using `src/components/Loading.tsx`. A root `loading.tsx` would commit HTTP 200 before `notFound()` could set 404. Keep the status assertions in `e2e/account.spec.ts` when changing these boundaries. Discord uses its published issuer `https://discord.com` for callback validation.
+
 The initial Next.js application dispatches pages in src/app/[[...path]]/page.tsx. Auth.js uses the Drizzle PostgreSQL adapter. SQL queries run through src/lib/db.ts with a development-only PGlite fallback. Client boundaries follow measured JavaScript budgets. The Ice shader and pixel glyphs are adapted from the supplied Mosaic template under MIT. The lockfile records installed versions. The dependency versions below are historical targets.
 
 This document defines the overarching technical architecture of the Anivio Anime Community Platform. It specifies the technology stack, target repository layout, module boundaries, component execution paradigms, formal Architecture Decision Records (`ADR-001` through `ADR-012`), and the Open Decisions Register.

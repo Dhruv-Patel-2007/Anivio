@@ -6,6 +6,8 @@
 
 ## Ice release preparation
 
+See the [M2 verification record](docs/DEVELOPMENT.md#m2-verification-and-regression-checks) for local Google and Discord testing, duplicate reply handling and profile HTTP status checks. Run browser tests against a disposable preview with hosted credentials unset.
+
 Anivio connects seasonal discovery, private tracking and community discussions. Start at /, browse /season or /top, and join conversations at /feed and /communities.
 
 Use Node 22 and pnpm 12. Run the following in the checkout.

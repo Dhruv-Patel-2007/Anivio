@@ -1,5 +1,7 @@
 # Anivio | Team handover and implementation context (v2)
 
+> **Historical handover.** The checklist below records the original handoff. Episode pagination is now part of the local integration branch. Local Google and Discord isolation, deletion and session tests are complete. The reply and HTTP 404 regressions are covered. For current tasks use [CONTEXT.md](CONTEXT.md) and the [test record](docs/DEVELOPMENT.md#m2-verification-and-regression-checks). Do not repeat the old provisioning steps.
+
 **17 December 2026 · `origin/main` at `94a8bd6` · Local branch `fix/episode-pagination` at `a8e74e1` · Handover from Dhruv → Rohit**
 
 > **STOPPING POINT / START HERE (FOR ROHIT):**
