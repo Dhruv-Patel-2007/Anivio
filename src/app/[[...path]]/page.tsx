@@ -1,4 +1,6 @@
 import { episodes } from "@/modules/metadata";
+import { Suspense } from "react";
+import Loading from "@/components/Loading";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { viewer } from "@/auth";
@@ -71,7 +73,17 @@ const policies: Record<string, string> = {
   terms:
     "Share only content you have permission to publish. Follow community rules. Moderators may remove material that breaks these rules.",
 };
-export default async function Page({ params, searchParams }: Params) {
+export default async function Page(props: Params) {
+  // Streaming the skeleton would commit HTTP 200 before profile access checks.
+  if ((await props.params).path?.[0] === "u") return PageContent(props);
+  return (
+    <Suspense fallback={<Loading />}>
+      <PageContent {...props} />
+    </Suspense>
+  );
+}
+
+async function PageContent({ params, searchParams }: Params) {
   const path = (await params).path || [],
     [section = "", key = "", sub = "", detail = ""] = path,
     url = "/" + path.join("/"),
