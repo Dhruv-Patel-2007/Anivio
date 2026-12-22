@@ -5,13 +5,21 @@
 
 ## Ice implementation notes
 
+## M2 verification and regression checks
+
+Google and Discord sign-in, onboarding and watchlist persistence were verified locally on an isolated Neon branch. Each provider had a different owner, one active session and one saved title. Earlier tests covered logout, expiry, cleanup and account anonymization before that branch was recreated. Hosted OAuth callbacks and external provider revocation still need verification.
+
+The credential-free regression run passed strict TypeScript, 12 Vitest tests and 6 Chrome tests, including axe checks. Two tabs submitted the same reply and one survived reload. Identical text under a different parent was accepted. A live profile returned 200. Unauthorized watchlists, deleted profiles and deleted watchlists returned 404. The production-mode build passed and the shared JavaScript estimate was 143,846 bytes gzip. Browser tests used PGlite. Repeat concurrent submissions on disposable PostgreSQL before release.
+
+## Release checkpoints
+
 The roadmap below tracks release gates, not completed milestones. Allow 22–26 calendar weeks at the documented capacity. Re-estimate after provider and integration validation.
 
 | Stage | Implemented locally | Outstanding release checks |
 |---|---|---|
 | M0 | Tenrai sample, ID matching and outage tests | Live quota and artwork review |
 | M1 | Next.js, Ice UI, CI definition and migrations | Preview deployment |
-| M2 | Auth.js adapter, development accounts, onboarding and profiles | Hosted OAuth, provider session revocation and account isolation |
+| M2 | Google and Discord with separate local users, private lists, session cleanup and deletion | Hosted callbacks and external provider revocation |
 | M3 | Discovery, search, snapshots, show detail | Live outage recovery, deep pagination and episode coverage |
 | M4 | Communities, validated Tiptap documents, session drafts and R2 handlers | Live R2 validation and cleanup verification |
 | M5 | Comment tree, votes and ranking | Load and conversation order tests on hosted PostgreSQL |

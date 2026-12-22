@@ -3,7 +3,7 @@ const { query, allow } = vi.hoisted(() => ({ query: vi.fn(), allow: vi.fn() }));
 vi.mock("@/lib/db", () => ({ demo: false, q: query }));
 vi.mock("@/lib/limits", () => ({ allow, redis: null }));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }));
-import { catalog } from "../modules/metadata";
+import { catalog, episodes } from "../modules/metadata";
 beforeEach(() => {
   query.mockReset();
   allow.mockResolvedValue(true);
@@ -43,4 +43,54 @@ test("concurrent reads share a request and persist one snapshot", async () => {
   expect(results[0].items[0].id).toBe(42);
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(query).toHaveBeenCalledTimes(2);
+});
+test("episodes paginates across pages and deduplicates results", async () => {
+  const saved = [
+    { episode_number: 1, title: "Ep 1" },
+    { episode_number: 2, title: "Ep 2" },
+  ];
+  query
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce(saved);
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(
+      Response.json({
+        data: [{ mal_id: 1, title: "Ep 1", aired: null }],
+        pagination: { has_next_page: true },
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        data: [
+          { mal_id: 1, title: "Ep 1 dup", aired: null },
+          { mal_id: 2, title: "Ep 2", aired: null },
+        ],
+        pagination: { has_next_page: false },
+      }),
+    );
+  const rows = await episodes(21);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(fetch).mock.calls[0][0]).toContain("/episodes?page=1");
+  expect(vi.mocked(fetch).mock.calls[1][0]).toContain("/episodes?page=2");
+  expect(JSON.parse(query.mock.calls[1][2] as string)).toEqual([
+    { mal_id: 1, title: "Ep 1", aired: null },
+    { mal_id: 2, title: "Ep 2", aired: null },
+  ]);
+  expect(rows).toEqual(saved);
+});
+test("episodes keeps existing cache on partial refresh failure", async () => {
+  const stale = [{ episode_number: 1, provider_fetched_at: new Date(0) }];
+  query.mockResolvedValueOnce(stale);
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(
+      Response.json({
+        data: [{ mal_id: 1, title: "Ep 1", aired: null }],
+        pagination: { has_next_page: true },
+      }),
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 429 }));
+  const rows = await episodes(21);
+  expect(rows).toEqual(stale);
+  expect(query).toHaveBeenCalledTimes(1);
 });

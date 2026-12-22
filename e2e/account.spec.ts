@@ -10,13 +10,16 @@ test("watchlist is private and deleting account ends session", async ({
   await page.getByText("Continue", { exact: true }).click();
   await expect(page.locator("header")).toContainText(name);
   const other = await browser.newPage();
-  await other.goto("/u/" + name + "/watchlist");
+  expect((await other.goto("/u/" + name))?.status()).toBe(200);
+  expect((await other.goto("/u/" + name + "/watchlist"))?.status()).toBe(404);
   await expect(other.getByText("Page unavailable")).toBeVisible();
   await other.close();
   await page.goto("/me/settings");
   await page.locator("input[name=title]").fill("DELETE MY ACCOUNT");
   await page.getByText("Delete permanently").click();
   await expect(page.locator("header")).toContainText("Sign in");
-  await page.goto("/u/" + name);
-  await expect(page.getByText("Page unavailable")).toBeVisible();
+  for (const suffix of ["", "/watchlist"]) {
+    expect((await page.goto("/u/" + name + suffix))?.status()).toBe(404);
+    await expect(page.getByText("Page unavailable")).toBeVisible();
+  }
 });

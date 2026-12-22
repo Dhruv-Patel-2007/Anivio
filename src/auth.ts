@@ -9,7 +9,8 @@ import { cookies } from "next/headers";
 const ref = () => uuid("userId").notNull();
 const date = (n: string) => timestamp(n, { withTimezone: true });
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  providers: [Google, Discord],
+  // Discord includes the RFC 9207 issuer in its OAuth callback.
+  providers: [Google, Discord({ issuer: "https://discord.com" })],
   adapter: remote
     ? DrizzleAdapter(drizzle(remote), {
         usersTable: pgTable("users", {

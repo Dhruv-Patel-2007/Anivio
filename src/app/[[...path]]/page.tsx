@@ -1,14 +1,18 @@
 import { episodes } from "@/modules/metadata";
+import { Suspense } from "react";
+import Loading from "@/components/Loading";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { viewer } from "@/auth";
 import { q, demo, Row } from "@/lib/db";
 import { catalog, Show, PAGE_SIZE, seasonOptions } from "@/modules/metadata";
 import { act } from "@/modules/actions";
+import { canCreateCommunity } from "@/modules/community";
 import Pixel from "@/components/Pixel";
 import Sky from "@/components/Sky";
 import {
   SearchBox,
+  ReplyButton,
   Watch,
   Tag,
   Spoiler,
@@ -69,7 +73,17 @@ const policies: Record<string, string> = {
   terms:
     "Share only content you have permission to publish. Follow community rules. Moderators may remove material that breaks these rules.",
 };
-export default async function Page({ params, searchParams }: Params) {
+export default async function Page(props: Params) {
+  // Streaming the skeleton would commit HTTP 200 before profile access checks.
+  if ((await props.params).path?.[0] === "u") return PageContent(props);
+  return (
+    <Suspense fallback={<Loading />}>
+      <PageContent {...props} />
+    </Suspense>
+  );
+}
+
+async function PageContent({ params, searchParams }: Params) {
   const path = (await params).path || [],
     [section = "", key = "", sub = "", detail = ""] = path,
     url = "/" + path.join("/"),
@@ -346,7 +360,7 @@ export default async function Page({ params, searchParams }: Params) {
         <label>
           <input type="checkbox" name="spoiler" /> Spoiler
         </label>
-        <button className="primary">Reply</button>
+        <ReplyButton />
       </div>
     </form>
   );
@@ -586,18 +600,34 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
             ))}
         </>
       );
-    if (section === "c" && key === "create")
+    if (section === "c" && key === "create") {
+      if (me && !canCreateCommunity(me.created_at)) {
+        const anime = communities.find((group) => group.slug === "anime");
+        return (
+          <section className="reading stack">
+            <h1>Create community</h1>
+            <p>You can create a community once your account is three days old.</p>
+            <p>You can join existing communities and publish posts now.</p>
+            {anime?.role && <a href="/c/anime/submit">Create a post in c/anime</a>}
+            <a href="/communities">Browse communities</a>
+          </section>
+        );
+      }
       return (
         <form action={act} className="reading stack">
           <h1>Create community</h1>
-          <p>Accounts must be at least three days old.</p>
+          <p>Accounts must be at least three days old. You can create up to two communities every seven days.</p>
           {hidden("community")}
-          <input name="slug" placeholder="slug" required />
-          <input name="title" placeholder="Name" required />
+          <label>
+            Slug (3–24 lowercase letters, digits or hyphens)
+            <input name="slug" placeholder="season-club" pattern="[a-z0-9\-]{3,24}" required />
+          </label>
+          <input name="title" placeholder="Name" maxLength={50} required />
           <textarea name="body" placeholder="Description" required />
           <button>Create</button>
         </form>
       );
+    }
     if (section === "feed" || section === "c") {
       const c = communities.find((x) => x.slug === key);
       if (section === "c" && !c) notFound();

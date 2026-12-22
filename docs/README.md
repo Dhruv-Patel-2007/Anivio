@@ -7,6 +7,8 @@ New teammates can start with the [project context and handover](../CONTEXT.md) f
 
 ## Ice implementation notes
 
+The [M2 verification record](DEVELOPMENT.md#m2-verification-and-regression-checks) supersedes the early identity checklist in the [archived handover](../CONTEXT2.md). See FR-004 for profile responses, FR-010 for community eligibility and FR-021 for repeated replies.
+
 This index covers six design and engineering specifications. Their requirements describe release targets. See DEVELOPMENT for current implementation status. FR-027, FR-032, FR-034 and FR-039 are reserved. The five original workflow diagrams cover WF-002, 004, 007, 009 and 014.
 
 This directory serves as the **Single Source of Truth (SSOT)** for the Anivio Anime Community Platform. The documentation is organized into **6 cohesive, domain-focused core documents** designed to eliminate cross-file fragmentation while preserving complete technical and architectural depth.

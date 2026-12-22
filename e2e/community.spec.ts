@@ -21,11 +21,23 @@ test("create community, tag anime, comment and open preview", async ({
   await page.getByRole("button", { name: /Steel Ball/ }).click();
   await page.getByText("Publish").click();
   await expect(page.locator(".tag")).toBeVisible();
-  await page.locator("textarea").first().fill("Great recommendation!");
-  await page.getByRole("button", { name: "Reply" }).first().click();
-  await expect(
-    page.getByText("Great recommendation!", { exact: true }),
-  ).toBeVisible();
+  // Two tabs share an account but can send independent, overlapping requests.
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  const text = "Great recommendation!";
+  await Promise.all([page, other].map(async (tab) => {
+    await tab.getByLabel("Reply text").fill(text);
+    await tab.getByRole("button", { name: "Reply" }).click();
+    await expect(tab.getByText(text, { exact: true })).toBeVisible();
+  }));
+  await other.close();
+  await page.reload();
+  await expect(page.getByText(text, { exact: true })).toHaveCount(1);
+  // Identical text under a different parent must still be accepted.
+  await page.locator("summary").filter({ hasText: /^Reply$/ }).click();
+  await page.locator("li textarea").fill(text);
+  await page.locator("li").getByRole("button", { name: "Reply" }).click();
+  await expect(page.getByText(text, { exact: true })).toHaveCount(2);
   await page.locator(".tag").click();
   await expect(page.getByRole("dialog")).toBeVisible();
 });

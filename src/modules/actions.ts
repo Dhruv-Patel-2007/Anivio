@@ -2,6 +2,7 @@
 import { allow } from "@/lib/limits";
 import { prepare } from "./media";
 import { parseDoc } from "./document";
+import { canCreateCommunity } from "./community";
 import { viewer, signIn, signOut } from "@/auth";
 import { atomic, q, demo, Row } from "@/lib/db";
 import { catalog, episodes, redis } from "./metadata";
@@ -123,6 +124,8 @@ export async function act(f: FormData) {
       redirect("/me/settings?saved=1");
     }
     const age = (Date.now() - Number(new Date(user.created_at))) / 86400000;
+    if (op === "community" && !canCreateCommunity(user.created_at))
+      redirect("/c/create");
     const limit: Record<string, number> = {
       post: 5,
       comment: 30,
@@ -210,7 +213,6 @@ export async function act(f: FormData) {
         await run("select id from users where id=$1 for update", uid);
         if (slug === "create") throw Error();
         if (
-          age < 3 ||
           !/^[a-z0-9-]{3,24}$/.test(slug) ||
           !title ||
           !body ||
@@ -370,6 +372,21 @@ export async function act(f: FormData) {
             )
           : null;
         if (v("parent") && !parent) throw Error();
+        // Take add_comment's lock before reading so concurrent retries see
+        // the first committed reply under PostgreSQL READ COMMITTED.
+        await run("select pg_advisory_xact_lock(hashtext($1::uuid::text))", id);
+        const duplicate = await one(
+          `select 1 from comments
+           where post_id=$1 and author_id=$2 and parent_id is not distinct from $3::uuid
+             and content=$4 and is_spoiler=$5 and not is_deleted
+             and created_at >= now() - interval '30 seconds' limit 1`,
+          id,
+          uid,
+          parent?.id || null,
+          body,
+          spoiler,
+        );
+        if (duplicate) return;
         await run(
           "select add_comment($1,$2,$3,$4,$5)",
           id,

@@ -5,6 +5,8 @@
 
 ## Ice implementation notes
 
+Each reply form has its own pending state. Its button reads “Posting…” and stays disabled while the request is pending. Other reply forms remain independent. Missing profiles and inaccessible watchlists show “Page unavailable” with a link to Discover. Accounts under 72 hours see the creation rule and a directory link, plus a posting shortcut if they belong to c/anime.
+
 Ice uses the supplied Mosaic pixel wordmark and WebGL sky on Discover, with a static grid fallback and reduced-motion support. The brand uses ice blue #A9DCFF with frost #E8F6FF for filled actions. Retain semantic cyan focus rings and calm reading panels. Mobile navigation includes Discover, Feed, Communities, Watchlist and Profile. Poster columns increase from two to six at 640, 768, 1024 and 1280px. Insert trending conversations after row two on Discover. /season keeps uninterrupted browsing.
 
 This document specifies the complete visual language, design token architecture, typography hierarchy, component specifications, page layouts, and accessibility standards for the Anivio Anime Community Platform.

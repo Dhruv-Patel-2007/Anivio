@@ -1,11 +1,20 @@
 "use client";
-import { createPortal } from "react-dom";
+import { createPortal, useFormStatus } from "react-dom";
 import { useRef, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Bookmark, Check, Search, ArrowRight, Plus, X } from "lucide-react";
 import { save, reveal } from "@/modules/actions";
 import type { Show } from "@/modules/metadata";
 import type { Row } from "@/lib/db";
+export function ReplyButton() {
+  const { pending } = useFormStatus();
+  return (
+    <button className="primary" type="submit" disabled={pending}>
+      {pending ? "Posting…" : "Reply"}
+    </button>
+  );
+}
+
 export function SearchBox({ hero = false }: { hero?: boolean }) {
   const [text, set] = useState(""),
     [items, list] = useState<Show[]>([]),

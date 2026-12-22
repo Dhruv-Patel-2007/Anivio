@@ -63,7 +63,7 @@ Anivio operates as a **contextualized social discovery engine** that bridges dis
 - **`FR-003` (Account Deletion - P0)**: Self-deletion in Danger Zone via exact typed confirmation `DELETE MY ACCOUNT`. Atomic transaction destroys sessions/accounts, anonymizes user row, and soft-deletes authored posts/comments to preserve thread continuity.
 
 ### 2.2 User Profiles & Karma
-- **`FR-004` (Public Profile - P0)**: Profile view at `/u/[username]` displaying avatar, username, total karma, account age, and public posts/comments. Framework-cached for 60s.
+- **`FR-004` (Public Profile - P0)** — A public profile displays identity, karma, account age and visible posts and comments. Missing or deleted profiles and watchlists requested by anyone except the owner return HTTP 404 and the same unavailable page.
 - **`FR-005` (Karma Tracking - P0)**: Karma reflects net sum of upvotes/downvotes received on authored content. Denormalized integer column updated asynchronously via background jobs and reconciled via daily repair scripts.
 
 ### 2.3 Anime Discovery & Show Pages
@@ -73,7 +73,7 @@ Anivio operates as a **contextualized social discovery engine** that bridges dis
 - **`FR-009` (Show Detail Page - P0)**: View at `/anime/[malId]` rendering poster, title, score, genres, synopsis, episode list, and related threads. Prominently displays MyAnimeList attribution.
 
 ### 2.4 Communities
-- **`FR-010` (Community Creation - P0)**: Authenticated users with accounts >= 3 days can create communities with unique slug (`^[a-z0-9-]+$`, 3–24 chars), display name, and description. Creator assigned `owner` role.
+- **`FR-010` (Community Creation - P0)** — After 72 hours, signed-in users can create up to two communities per rolling seven days with a unique slug (`^[a-z0-9-]+$`, 3–24 chars), display name and description. The creator becomes the owner. Before 72 hours, show the age requirement, community directory and a posting shortcut for c/anime members. The age rule applies only to creating communities.
 - **`FR-011` (Community Feed - P0)**: Route `/c/[slug]` displaying community header, rules sidebar, sort tabs (`Hot`, `New`, `Best`), and keyset-paginated post feed.
 - **`FR-012` (Membership Management - P0)**: Idempotent `joinCommunity` / `leaveCommunity` actions using composite PK `(community_id, user_id)`. Optimistic button toggle with rollback on failure.
 
@@ -90,6 +90,7 @@ Anivio operates as a **contextualized social discovery engine** that bridges dis
 - **`FR-020` (Anime Hover Card - P1)**: Floating card displaying poster, score, genres, synopsis excerpt, and one-tap `WatchlistControl`. Viewport-aware positioning. Dismissible with `Escape`.
 
 ### 2.7 Nested Comments & Discussion Engine
+- **FR-021 reply retries** — Disable the submitting form's reply button until completion. Within 30 seconds, treat identical submissions by the same user under the same post and parent with the same spoiler flag as one reply. Allow identical text in a different branch.
 - **`FR-021` (Hierarchical Commenting via `ltree` - P0)**: Comments utilize PostgreSQL `ltree` materialized paths (`1`, `1.2`, `1.2.5`). Insertion handled via stored function `add_comment()` with advisory lock (`pg_advisory_xact_lock`). Hard depth cap at **8 levels** enforced by `CHECK (depth BETWEEN 1 AND 8)`.
 - **`FR-022` (Single-Query Thread Assembly - P0)**: Thread query retrieves entire conversation tree in one indexed read (`WHERE post_id = $1 AND path <@ root ORDER BY path`). Server component assembles nested tree in memory (<400ms at p95 for 1,000 comments).
 - **`FR-023` (Soft Deletion - P0)**: Deleting comment sets `is_deleted = true`. Content replaced with `[deleted]`; row preserved to prevent orphaning replies.
