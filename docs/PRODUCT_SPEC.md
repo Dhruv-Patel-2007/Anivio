@@ -73,7 +73,7 @@ Anivio operates as a **contextualized social discovery engine** that bridges dis
 - **`FR-009` (Show Detail Page - P0)**: View at `/anime/[malId]` rendering poster, title, score, genres, synopsis, episode list, and related threads. Prominently displays MyAnimeList attribution.
 
 ### 2.4 Communities
-- **`FR-010` (Community Creation - P0)**: Authenticated users with accounts >= 3 days can create communities with unique slug (`^[a-z0-9-]+$`, 3–24 chars), display name, and description. Creator assigned `owner` role.
+- **`FR-010` (Community Creation - P0)** — After 72 hours, signed-in users can create up to two communities per rolling seven days with a unique slug (`^[a-z0-9-]+$`, 3–24 chars), display name and description. The creator becomes the owner. Before 72 hours, show the age requirement, community directory and a posting shortcut for c/anime members. The age rule applies only to creating communities.
 - **`FR-011` (Community Feed - P0)**: Route `/c/[slug]` displaying community header, rules sidebar, sort tabs (`Hot`, `New`, `Best`), and keyset-paginated post feed.
 - **`FR-012` (Membership Management - P0)**: Idempotent `joinCommunity` / `leaveCommunity` actions using composite PK `(community_id, user_id)`. Optimistic button toggle with rollback on failure.
 

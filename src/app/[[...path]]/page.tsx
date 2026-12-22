@@ -5,6 +5,7 @@ import { viewer } from "@/auth";
 import { q, demo, Row } from "@/lib/db";
 import { catalog, Show, PAGE_SIZE, seasonOptions } from "@/modules/metadata";
 import { act } from "@/modules/actions";
+import { canCreateCommunity } from "@/modules/community";
 import Pixel from "@/components/Pixel";
 import Sky from "@/components/Sky";
 import {
@@ -586,18 +587,34 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
             ))}
         </>
       );
-    if (section === "c" && key === "create")
+    if (section === "c" && key === "create") {
+      if (me && !canCreateCommunity(me.created_at)) {
+        const anime = communities.find((group) => group.slug === "anime");
+        return (
+          <section className="reading stack">
+            <h1>Create community</h1>
+            <p>You can create a community once your account is three days old.</p>
+            <p>You can join existing communities and publish posts now.</p>
+            {anime?.role && <a href="/c/anime/submit">Create a post in c/anime</a>}
+            <a href="/communities">Browse communities</a>
+          </section>
+        );
+      }
       return (
         <form action={act} className="reading stack">
           <h1>Create community</h1>
-          <p>Accounts must be at least three days old.</p>
+          <p>Accounts must be at least three days old. You can create up to two communities every seven days.</p>
           {hidden("community")}
-          <input name="slug" placeholder="slug" required />
-          <input name="title" placeholder="Name" required />
+          <label>
+            Slug (3–24 lowercase letters, digits or hyphens)
+            <input name="slug" placeholder="season-club" pattern="[a-z0-9\-]{3,24}" required />
+          </label>
+          <input name="title" placeholder="Name" maxLength={50} required />
           <textarea name="body" placeholder="Description" required />
           <button>Create</button>
         </form>
       );
+    }
     if (section === "feed" || section === "c") {
       const c = communities.find((x) => x.slug === key);
       if (section === "c" && !c) notFound();

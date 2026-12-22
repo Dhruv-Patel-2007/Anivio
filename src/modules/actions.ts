@@ -2,6 +2,7 @@
 import { allow } from "@/lib/limits";
 import { prepare } from "./media";
 import { parseDoc } from "./document";
+import { canCreateCommunity } from "./community";
 import { viewer, signIn, signOut } from "@/auth";
 import { atomic, q, demo, Row } from "@/lib/db";
 import { catalog, episodes, redis } from "./metadata";
@@ -123,6 +124,8 @@ export async function act(f: FormData) {
       redirect("/me/settings?saved=1");
     }
     const age = (Date.now() - Number(new Date(user.created_at))) / 86400000;
+    if (op === "community" && !canCreateCommunity(user.created_at))
+      redirect("/c/create");
     const limit: Record<string, number> = {
       post: 5,
       comment: 30,
@@ -210,7 +213,6 @@ export async function act(f: FormData) {
         await run("select id from users where id=$1 for update", uid);
         if (slug === "create") throw Error();
         if (
-          age < 3 ||
           !/^[a-z0-9-]{3,24}$/.test(slug) ||
           !title ||
           !body ||
