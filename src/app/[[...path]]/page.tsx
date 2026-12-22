@@ -10,6 +10,7 @@ import Pixel from "@/components/Pixel";
 import Sky from "@/components/Sky";
 import {
   SearchBox,
+  ReplyButton,
   Watch,
   Tag,
   Spoiler,
@@ -347,7 +348,7 @@ export default async function Page({ params, searchParams }: Params) {
         <label>
           <input type="checkbox" name="spoiler" /> Spoiler
         </label>
-        <button className="primary">Reply</button>
+        <ReplyButton />
       </div>
     </form>
   );
