@@ -1,6 +1,6 @@
 # Anivio | Team handover and implementation context
 
-**M4.2 handover · Three-person project**
+**M4.3 handover · Three-person project**
 
 Anivio helps people discover seasonal anime, track what they watch and find recommendations inside conversations. A reader can open a show mentioned in a post, save it without leaving the discussion, then join a thread for an episode. This is the main flow to demonstrate and protect when changing the app.
 
@@ -8,7 +8,7 @@ Anivio helps people discover seasonal anime, track what they watch and find reco
 
 ## Project progress at a glance
 
-M3 merged through PR #4. M4 uses a separate development project. The M4 database passed migration, seed and Google membership checks. See the [M4 verification record](docs/DEVELOPMENT.md#m4-community-verification). Next, test joins, leaves and role permissions across accounts.
+M3 merged through PR #4. M4 uses a separate development project. The M4 database passed migration, seed and Google membership checks. The [M4 verification record](docs/DEVELOPMENT.md#m4-community-verification) includes cross-account and role checks. Next, review the community directory and discovery experience.
 
 The [M3.7 verification record](docs/DEVELOPMENT.md#m37-outage-and-recovery-verification) covers simulated Tenrai and Redis failures. The [M3.8 audit](docs/DEVELOPMENT.md#m38-performance-accessibility-and-layout) covers poster loading, keyboard navigation, responsive layouts and remaining release checks.
 
@@ -156,7 +156,7 @@ Season and page select a provider collection. Genre, status and sort operate on 
 
 - Auth.js uses Google and Discord providers. With PostgreSQL, the Drizzle adapter persists users, provider accounts and sessions. The preview uses a separate local cookie and a session row. The viewer lookup excludes deleted users.
 - Onboarding accepts 3–24 letters, digits, underscores or hyphens. The names `admin`, `mod` and `anivio` are reserved. The app carries a return destination through sign-in.
-- Community creation establishes ownership. Members can join or leave. Server actions check membership and role where required. Author edits and removal are separate from moderator actions.
+- Community creation establishes ownership. Owners can manage moderators by username in their own community. Members can join and leave. Author edits require current membership. Owners and moderators have community-scoped moderation privileges.
 - The lazy-loaded Tiptap composer supports preview and per-community drafts in browser session storage. Drafts do not sync across devices. Server validation restricts document structure and formatting. Supported content includes paragraphs, level 2–3 headings, lists, quotes, code blocks, bold, italic, strike and inline code.
 - Selecting an anime suggestion inserts a textual `@[MAL_ID]` marker. The server processes the document and stores anime associations in `post_tags`. Published references open a preview with tracking and show navigation. A plain `@username` is a separate notification mechanism, limited to five distinct names per scan.
 - Spoiler bodies require an explicit reveal action. Search excludes marked spoiler posts and comments. Avoid exposing protected text in excerpts, attributes or metadata. Media attachments are rejected on spoiler posts.

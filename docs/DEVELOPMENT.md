@@ -13,6 +13,12 @@ M4.2 keeps the real account age unchanged. Use disposable PGlite accounts for cr
 
 Strict TypeScript and all 39 Vitest tests passed. Both targeted Chrome journeys passed in the credential-free preview, including duplicate-slug correction with retained fields, posting, replies, tag preview and owner moderation.
 
+M4.3 exercised `src/test/membershipCases.ts` with three synthetic users across two communities. The dev-m4 run used connection-local tables cloned from the development schema, restricted the search path to temporary tables and PostgreSQL system objects, and rolled back. A fresh read found no synthetic users and confirmed that the original Google session, Anime membership and both membership rows were intact. No schema migration was needed.
+
+The same cases run in the disposable database test. Check repeated joins and leaves, denied self-promotion, cross-community permission denial, protected owner and moderator memberships, promotion and demotion, and audit rows. Run browser tests only in a credential-free preview. They create disposable accounts and communities.
+
+M4.3 passed strict TypeScript, 39 Vitest tests and ten Chrome journeys with one worker and a four-minute per-test timeout. An additional Chrome run passed the expired-session join rollback check.
+
 ## M2 verification and regression checks
 
 Google and Discord sign-in, onboarding and watchlist persistence were verified locally on an isolated Neon branch. Each provider had a different owner, one active session and one saved title. Earlier tests covered logout, expiry, cleanup and account anonymization before that branch was recreated. Hosted OAuth callbacks and external provider revocation still need verification.
