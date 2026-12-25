@@ -109,12 +109,16 @@ Anivio enforces a high-value, layered test suite running on every pull request:
 4. **Journey 4: Hover Card & Watchlist**: Hover over `AnimeTagPill` -> Open `AnimeHoverCard` -> Toggle "Watching" -> Verify item appears in `/u/[username]/watchlist`.
 
 ### 2.3 Automated Performance Budgets
-- First-load JavaScript (Feed page): **< 180 KB compressed**.
+- First-load JavaScript (Discover and Feed): **< 180 KB compressed**.
 - First-load JavaScript (Show page): **< 200 KB compressed**.
 - Largest Contentful Paint (LCP): **< 2.5s on mobile 4G**.
 - Cumulative Layout Shift (CLS): **< 0.1**.
 - Thread server render time (1,000 nodes): **< 400ms at p95**.
 - Outbound API calls on warm cache: **0 calls**.
+
+Run `node scripts/bundle.cjs` after the webpack build to estimate shared route JavaScript from the manifest. Check actual transfers and mobile 4G timings separately on staging. Record viewport, cache state, build mode and network profile. Development compilation and streaming can skew paint and response timing.
+
+For a shared development database, verify its endpoint and local health before signed-out browsing. Run the full Playwright suite in a disposable preview with no credentials, on a separate port with server reuse disabled. It creates accounts, posts and watchlist entries.
 
 ---
 

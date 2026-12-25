@@ -11,6 +11,18 @@ Google and Discord sign-in, onboarding and watchlist persistence were verified l
 
 The credential-free regression run passed strict TypeScript, 12 Vitest tests and 6 Chrome tests, including axe checks. Two tabs submitted the same reply and one survived reload. Identical text under a different parent was accepted. A live profile returned 200. Unauthorized watchlists, deleted profiles and deleted watchlists returned 404. The production-mode build passed and the shared JavaScript estimate was 143,846 bytes gzip. Browser tests used PGlite. Repeat concurrent submissions on disposable PostgreSQL before release.
 
+## M3.8 performance, accessibility and layout
+
+Chrome used a signed-out dev-m3 session. Discover, Season, Top, Cowboy Bebop, One Piece episode 101, anime search and Feed returned 200. Automated axe checks at 390px reported zero violations under the selected WCAG tags. No horizontal overflow was detected at 320, 390, 640, 768, 1024, 1280 and 1440px. Discover showed 2, 2, 3, 4, 5, 6 and 6 columns respectively. The six expanded mobile menu links measured 44px tall. At 320px, skip navigation, keyboard selection and Escape worked with mocked suggestions.
+
+Discover requested eager loading for two images, down from 29. Season and Top each dropped from 25 to two. Top decoded HTML fell from 80,304 to 62,405 bytes in these samples. Poster and watchlist controls receive smaller props, account reads run concurrently, and trending and related discussions stream separately. Offscreen or hidden Ice backgrounds stop drawing.
+
+The first post-change 390px development sample had CLS below 0.001 throughout. LCP was 5.68s on Discover and 4.53s on Feed. The other five samples ranged from 0.85s to 1.88s. Repeats on Discover and Feed also exceeded 2.5s. These short local samples include development overhead and variable service latency. Profile both routes on staging with mobile 4G throttling and check 200% zoom, real touch devices and a screen reader before release.
+
+Strict TypeScript, 38 Vitest tests and the isolated webpack build passed. Shared JavaScript was estimated at 144,468 bytes gzip, below the 180 KiB script limit.
+
+All three signed-out dev-m3 Playwright checks passed. The disposable PGlite suite passed eight of nine tests on the first run. The moderation journey hit its 120-second timeout opening sign-in for a reporter. It passed alone with the original timeout and assertions. Watch for recurrence in CI.
+
 ## M3.7 outage and recovery verification
 
 An isolated Chrome preview used read-only development queries, simulated snapshot ages and missing keys, scoped Redis probes and a loopback Tenrai proxy. Shared services stayed up. The proxy returned HTTP 503 before switching to public provider reads. The preview suppressed snapshot and episode writes.
@@ -46,7 +58,7 @@ The roadmap below tracks release gates, not completed milestones. Allow 22–26 
 | M0 | Tenrai sample, ID matching and outage tests | Live quota and artwork review |
 | M1 | Next.js, Ice UI, CI definition and migrations | Preview deployment |
 | M2 | Google and Discord with separate local users, private lists, session cleanup and deletion | Hosted callbacks and external provider revocation |
-| M3 | Discovery, search, snapshots, global ranks, filters, deep pagination, episode tracking and outage recovery | Performance and accessibility |
+| M3 | Discovery, search, snapshots, global ranks, filters, deep pagination, episode tracking, outage recovery and local layout audit | M3.9 branch review and CI. Staging performance and manual accessibility remain release gates. |
 | M4 | Communities, validated Tiptap documents, session drafts and R2 handlers | Live R2 validation and cleanup verification |
 | M5 | Comment tree, votes and ranking | Load and conversation order tests on hosted PostgreSQL |
 | M6 | Tracking, desktop previews and episode discussions | Remote tag and progress edge cases |

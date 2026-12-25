@@ -17,7 +17,11 @@ This document specifies the complete visual language, design token architecture,
 
 Inline anime pills preview on desktop pointer intent after 250 ms. Activation opens a dialog rendered outside the text paragraph. Keyboard users activate it with Enter or Space and dismiss with Escape. Touch layouts use a bottom sheet. Continue long conversations through the branch link instead of increasing indentation. The private watchlist editor supports single-episode increments and rating changes.
 
-Run the Playwright accessibility suite on Discover, Feed, Communities, local sign-in and Top. Also review 200% zoom, touch ergonomics, reduced motion and screen-reader behavior manually before public release.
+The first keyboard stop skips the sticky header. Search keeps focus in the input, announces the active suggestion, wraps with either arrow key and closes on Escape. Enter opens the selected title or submits a search if nothing is selected. Keep visible controls at least 44 × 44 CSS pixels and allow space for fixed navigation when focusing content.
+
+Reserve 2:3 poster space. Give the first two catalogue images and the detail poster high priority. Other artwork loads lazily. The Ice sky stops drawing offscreen and in hidden tabs. Reduced motion uses a still frame.
+
+Run the Playwright accessibility suite on Discover, Feed, Communities, local sign-in, Season and Top. Also review 200% zoom, touch ergonomics, reduced motion and screen-reader behavior manually before public release.
 
 ## 1. Design Direction & Philosophy
 
