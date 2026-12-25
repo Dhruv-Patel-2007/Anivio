@@ -11,6 +11,44 @@ Google and Discord sign-in, onboarding and watchlist persistence were verified l
 
 The credential-free regression run passed strict TypeScript, 12 Vitest tests and 6 Chrome tests, including axe checks. Two tabs submitted the same reply and one survived reload. Identical text under a different parent was accepted. A live profile returned 200. Unauthorized watchlists, deleted profiles and deleted watchlists returned 404. The production-mode build passed and the shared JavaScript estimate was 143,846 bytes gzip. Browser tests used PGlite. Repeat concurrent submissions on disposable PostgreSQL before release.
 
+## M3.8 performance, accessibility and layout
+
+Chrome used a signed-out dev-m3 session. Discover, Season, Top, Cowboy Bebop, One Piece episode 101, anime search and Feed returned 200. Automated axe checks at 390px reported zero violations under the selected WCAG tags. No horizontal overflow was detected at 320, 390, 640, 768, 1024, 1280 and 1440px. Discover showed 2, 2, 3, 4, 5, 6 and 6 columns respectively. The six expanded mobile menu links measured 44px tall. At 320px, skip navigation, keyboard selection and Escape worked with mocked suggestions.
+
+Discover requested eager loading for two images, down from 29. Season and Top each dropped from 25 to two. Top decoded HTML fell from 80,304 to 62,405 bytes in these samples. Poster and watchlist controls receive smaller props, account reads run concurrently, and trending and related discussions stream separately. Offscreen or hidden Ice backgrounds stop drawing.
+
+The first post-change 390px development sample had CLS below 0.001 throughout. LCP was 5.68s on Discover and 4.53s on Feed. The other five samples ranged from 0.85s to 1.88s. Repeats on Discover and Feed also exceeded 2.5s. These short local samples include development overhead and variable service latency. Profile both routes on staging with mobile 4G throttling and check 200% zoom, real touch devices and a screen reader before release.
+
+Strict TypeScript, 38 Vitest tests and the isolated webpack build passed. Shared JavaScript was estimated at 144,468 bytes gzip, below the 180 KiB script limit.
+
+All three signed-out dev-m3 Playwright checks passed. The disposable PGlite suite passed eight of nine tests on the first run. The moderation journey hit its 120-second timeout opening sign-in for a reporter. It passed alone with the original timeout and assertions. Watch for recurrence in CI.
+
+## M3.7 outage and recovery verification
+
+An isolated Chrome preview used read-only development queries, simulated snapshot ages and missing keys, scoped Redis probes and a loopback Tenrai proxy. Shared services stayed up. The proxy returned HTTP 503 before switching to public provider reads. The preview suppressed snapshot and episode writes.
+
+Verified three attempts on a failed season request, dated catalogue and episode pages, fresh second-page navigation without an outbound page-two request, unavailable screens, preserved filters on retry, and recovery on the next render. During simulated Redis failure the health endpoint returned 503 and no new metadata requests reached the provider. Older episode rows remained readable, while an unsaved episode showed the retry screen. Health, episode and show requests recovered without restarting the preview.
+
+Strict TypeScript and 38 Vitest tests passed. All eight standard Chrome tests passed in a separate credential-free PGlite preview. The development Redis probe key count returned to zero.
+
+## M3.6 show and episode verification
+
+Strict TypeScript, 33 Vitest tests and all eight isolated Chrome tests passed. A separate signed-out development catalogue test confirmed filter submission after hydration.
+
+Anonymous Chrome checks on the isolated development branch covered Cowboy Bebop (26 episodes), a failed poster request, invalid URLs and One Piece (unknown final total, 1,180 records at verification). Check the 100/101 boundary, the return link to page two, the final listed episode and the first unavailable number. Ongoing series can grow.
+
+The watchlist action ran against a temporary Neon table with two synthetic owners and actual development show snapshots. The signed-in browser test in `e2e/episodes.spec.ts` uses a disposable PGlite account. It covers known and unknown totals, rating and progress persistence, episode return navigation, increment and removal. Keep the full browser suite off shared databases.
+
+## M3.5 catalogue verification
+
+Signed-out Chrome checks against the isolated development branch compared rendered titles and global rank labels to stored provider snapshots. They covered filtered Top pages, Spring 2024 archive score order, search, forward and backward navigation, filter resets, page 1001 and the then-final page 1124. A stale page number redirected to the last filtered page. Legacy count parameters no longer hide titles. Screen widths of 320 and 390 pixels showed no horizontal overflow on the sampled pages.
+
+Run `pnpm exec playwright test e2e/catalogue.spec.ts` alone for signed-out catalogue navigation on an already verified local development server. Use a disposable environment for the complete browser suite because other tests create and delete data.
+
+## M3.4 verification
+
+The isolated development run used a temporary copy of the current season snapshot and temporary Upstash keys. Two independent catalogue instances issued 12 concurrent reads and made one simulated provider request. Warm reads skipped SQL and the provider. Snapshot refill preserved remaining lifetime. Lock release, token capacity, 404 caching, overlapping cooldowns and dated fallback during simulated 429 and Redis failures passed. No probe keys remained. Two local season requests returned HTTP 200 with 18 cards each and left the snapshot timestamp unchanged.
+
 ## Release checkpoints
 
 The roadmap below tracks release gates, not completed milestones. Allow 22–26 calendar weeks at the documented capacity. Re-estimate after provider and integration validation.
@@ -20,7 +58,7 @@ The roadmap below tracks release gates, not completed milestones. Allow 22–26 
 | M0 | Tenrai sample, ID matching and outage tests | Live quota and artwork review |
 | M1 | Next.js, Ice UI, CI definition and migrations | Preview deployment |
 | M2 | Google and Discord with separate local users, private lists, session cleanup and deletion | Hosted callbacks and external provider revocation |
-| M3 | Discovery, search, snapshots, show detail | Live outage recovery, deep pagination and episode coverage |
+| M3 | Discovery, search, snapshots, global ranks, filters, deep pagination, episode tracking, outage recovery and local layout audit | M3.9 branch review and CI. Staging performance and manual accessibility remain release gates. |
 | M4 | Communities, validated Tiptap documents, session drafts and R2 handlers | Live R2 validation and cleanup verification |
 | M5 | Comment tree, votes and ranking | Load and conversation order tests on hosted PostgreSQL |
 | M6 | Tracking, desktop previews and episode discussions | Remote tag and progress edge cases |

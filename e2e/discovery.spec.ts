@@ -3,9 +3,28 @@ test("browse, sign in and save", async ({ page }) => {
   page.on("pageerror", (e) => console.log(e.message.slice(0, 140)));
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page.locator("article").first()).toBeVisible({ timeout: 30000 });
-  for (const width of [320, 390, 768, 1024, 1440]) {
+  for (const [width, columns] of [
+    [320, 2],
+    [390, 2],
+    [640, 3],
+    [768, 4],
+    [1024, 5],
+    [1280, 6],
+    [1440, 6],
+  ]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(page.locator("article .save").first()).toBeEnabled();
+    expect(
+      await page
+        .locator("main .grid")
+        .first()
+        .evaluate(
+          (el) => getComputedStyle(el).gridTemplateColumns.split(" ").length,
+        ),
+    ).toBe(columns);
+    expect(
+      await page.locator("article img:not([loading=lazy])").count(),
+    ).toBeLessThanOrEqual(2);
     await page.waitForTimeout(250);
     await page.screenshot({
       path: "test-results/home-" + width + ".png",

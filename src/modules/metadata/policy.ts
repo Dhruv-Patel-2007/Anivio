@@ -14,9 +14,13 @@ export function safeTitle(
 export function snapshotAge(date: Date | string) {
   return Date.now() - new Date(date).getTime();
 }
+export function cachedNotice(fetched: Date | string) {
+  return "Cached anime data from " + new Date(fetched).toISOString();
+}
 export function cachedResult<T>(data: T, fetched: Date | string) {
   return {
     ...data,
-    notice: "Cached anime data from " + new Date(fetched).toISOString(),
+    state: "stale" as const,
+    notice: cachedNotice(fetched),
   };
 }

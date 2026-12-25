@@ -1,10 +1,11 @@
 "use client";
 import { createPortal, useFormStatus } from "react-dom";
-import { useRef, useState, useEffect } from "react";
+import { useId, useRef, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Bookmark, Check, Search, ArrowRight, Plus, X } from "lucide-react";
 import { save, reveal } from "@/modules/actions";
 import type { Show } from "@/modules/metadata";
+import { MAX_INTEGER, positive } from "@/modules/metadata/episodes";
 import type { Row } from "@/lib/db";
 export function ReplyButton() {
   const { pending } = useFormStatus();
@@ -16,13 +17,15 @@ export function ReplyButton() {
 }
 
 export function SearchBox({ hero = false }: { hero?: boolean }) {
+  const listId = useId();
+  const [open, setOpen] = useState(false);
   const [text, set] = useState(""),
     [items, list] = useState<Show[]>([]),
     [selected, pick] = useState(-1);
   useEffect(() => {
     list([]);
     pick(-1);
-    if (!text.trim()) return;
+    if (!open || !text.trim()) return;
     const c = new AbortController(),
       timer = setTimeout(
         () =>
@@ -30,24 +33,35 @@ export function SearchBox({ hero = false }: { hero?: boolean }) {
             signal: c.signal,
           })
             .then((r) => r.json())
-            .then(list)
-            .catch(() => list([])),
+            .then((results) => {
+              if (!c.signal.aborted) list(results);
+            })
+            .catch(() => {
+              if (!c.signal.aborted) list([]);
+            }),
         300,
       );
     return () => {
       clearTimeout(timer);
       c.abort();
     };
-  }, [text]);
+  }, [text, open]);
+  useEffect(() => {
+    if (selected >= 0)
+      document
+        .getElementById(listId + "-" + selected)
+        ?.scrollIntoView({ block: "nearest" });
+  }, [selected, listId]);
+  const expanded = open && items.length > 0;
   return (
     <form
       className={hero ? "search big" : "search"}
       action="/search"
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) list([]);
+        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
       }}
       onSubmit={(e) => {
-        if (items[selected]) {
+        if (expanded && items[selected]) {
           e.preventDefault();
           location.href = "/anime/" + items[selected].id;
         }
@@ -57,38 +71,59 @@ export function SearchBox({ hero = false }: { hero?: boolean }) {
       <input
         name="q"
         aria-label="Search"
+        role="combobox"
+        aria-expanded={expanded}
+        aria-autocomplete="list"
+        aria-controls={expanded ? listId : undefined}
+        aria-activedescendant={
+          expanded && selected >= 0 ? listId + "-" + selected : undefined
+        }
         autoComplete="off"
         placeholder={hero ? "Search anime and posts…" : "Search anime…"}
         value={text}
-        onChange={(e) => set(e.target.value)}
+        onFocus={() => setOpen(true)}
+        onChange={(e) => {
+          setOpen(true);
+          set(e.target.value);
+        }}
         onKeyDown={(e) => {
-          if (e.key === "Escape") list([]);
+          if (e.key === "Escape") setOpen(false);
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
-            pick(
-              Math.max(
-                -1,
-                Math.min(
-                  items.length - 1,
-                  selected + (e.key === "ArrowDown" ? 1 : -1),
-                ),
-              ),
-            );
+            setOpen(true);
+            if (items.length)
+              pick(
+                e.key === "ArrowDown"
+                  ? (selected + 1) % items.length
+                  : selected <= 0
+                    ? items.length - 1
+                    : selected - 1,
+              );
           }
         }}
       />
       <button aria-label="Search">
         <ArrowRight />
       </button>
-      {items.length > 0 && (
-        <div className="results">
+      {expanded && (
+        <div
+          className="results"
+          id={listId}
+          role="listbox"
+          aria-label="Anime suggestions"
+        >
           {items.map((s, i) => (
             <a
               key={s.id}
+              id={listId + "-" + i}
+              role="option"
+              aria-selected={selected === i}
+              tabIndex={-1}
+              onMouseDown={(e) => e.preventDefault()}
               className={i === selected ? "active" : ""}
               href={"/anime/" + s.id}
             >
-              <img width="32" alt="" src={s.image} />
+              <Poster width={32} show={s} />
               {s.title}
             </a>
           ))}
@@ -102,13 +137,14 @@ export function Watch({
   entry,
   compact = false,
 }: {
-  show: Show;
+  show: Pick<Show, "id" | "title" | "episodes">;
   entry?: Row;
   compact?: boolean;
 }) {
   const [ready, mount] = useState(false);
   useEffect(() => mount(true), []);
   const router = useRouter();
+  const total = positive(show.episodes) ? show.episodes : null;
   const modal = useRef<HTMLDialogElement>(null),
     [pending, set] = useState(false),
     [error, msg] = useState("");
@@ -125,8 +161,7 @@ export function Watch({
         modal.current?.close();
         router.refresh();
       } else msg(r);
-    } catch (e) {
-      console.error(e);
+    } catch {
       msg("Could not save. Please retry.");
     } finally {
       set(false);
@@ -143,7 +178,12 @@ export function Watch({
         {entry ? <Check /> : compact ? <Bookmark /> : <Plus />}
         {!compact &&
           (entry
-            ? entry.status + " · " + entry.episodes_watched + " ep"
+            ? entry.status +
+              " · " +
+              entry.episodes_watched +
+              "/" +
+              (total ?? "?") +
+              " ep"
             : "Add to watchlist")}
       </button>
       {!entry && error && <small role="alert">{error}</small>}
@@ -161,7 +201,9 @@ export function Watch({
           </button>
           <h2>{show.title}</h2>
           <button
-            disabled={pending || entry.episodes_watched === show.episodes}
+            disabled={
+              pending || entry.episodes_watched >= (total ?? MAX_INTEGER)
+            }
             onClick={() =>
               update("watching", entry.episodes_watched + 1, entry.score)
             }
@@ -191,12 +233,13 @@ export function Watch({
               ))}
             </select>
             <label>
-              Episodes watched
+              Episodes watched {total ? "of " + total : "(total unknown)"}
               <input
                 name="episodes"
                 type="number"
                 min="0"
-                max={show.episodes ?? undefined}
+                max={total ?? MAX_INTEGER}
+                required
                 defaultValue={entry.episodes_watched}
               />
             </label>
@@ -295,7 +338,7 @@ export function Tag({ show, entry }: { show: Show; entry?: Row }) {
           }
         }}
       >
-        <img src={show.image} width="20" alt="" />
+        <Poster show={show} width={20} />
         {show.title}
       </button>
       {mounted &&
@@ -316,7 +359,7 @@ export function Tag({ show, entry }: { show: Show; entry?: Row }) {
             >
               <X />
             </button>
-            <img width="100" src={show.image} alt="" />
+            <Poster show={show} width={100} />
             <h2>{show.title}</h2>
             <p>
               ★ {show.score || "—"} · {show.genres.join(" · ")}
@@ -331,17 +374,57 @@ export function Tag({ show, entry }: { show: Show; entry?: Row }) {
   );
 }
 export function Filters({ children }: { children: React.ReactNode }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   return (
     <form className="filters" onChange={(e) => e.currentTarget.requestSubmit()}>
-      {children}
+      <fieldset disabled={!ready} aria-label="Anime filters">
+        {children}
+      </fieldset>
     </form>
   );
 }
-export function Poster({ show }: { show: Show }) {
-  const [broken, set] = useState(false);
-  return broken || !show.image ? (
-    <div className="cover">{show.title}</div>
+export function Poster({
+  show,
+  width,
+  priority = false,
+}: {
+  show: Pick<Show, "image" | "title">;
+  width?: number;
+  priority?: boolean;
+}) {
+  const [broken, set] = useState("");
+  const image = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    // The browser can finish a failed request before hydration attaches onError.
+    if (image.current?.complete && image.current.naturalWidth === 0) {
+      set(show.image);
+    }
+  }, [show.image]);
+  const size = width ? { width, height: Math.round(width * 1.5) } : undefined;
+  return broken === show.image || !show.image ? (
+    <span
+      className="cover missing-art"
+      style={size}
+      role={width ? undefined : "img"}
+      aria-hidden={width ? true : undefined}
+      aria-label={width ? undefined : "Artwork unavailable for " + show.title}
+    >
+      {width ? show.title.slice(0, 1) : show.title}
+    </span>
   ) : (
-    <img className="cover" src={show.image} alt="" onError={() => set(true)} />
+    <img
+      ref={image}
+      className="cover"
+      loading={priority ? "eager" : "lazy"}
+      fetchPriority={priority ? "high" : "auto"}
+      decoding="async"
+      width={width ?? 300}
+      height={Math.round((width ?? 300) * 1.5)}
+      style={size}
+      src={show.image}
+      alt=""
+      onError={() => set(show.image)}
+    />
   );
 }

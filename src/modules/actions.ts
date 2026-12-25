@@ -5,7 +5,8 @@ import { parseDoc } from "./document";
 import { canCreateCommunity } from "./community";
 import { viewer, signIn, signOut } from "@/auth";
 import { atomic, q, demo, Row } from "@/lib/db";
-import { catalog, episodes, redis } from "./metadata";
+import { positive, pageOf, validProgress } from "./metadata/episodes";
+import { catalog, episodePage, redis } from "./metadata";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -142,15 +143,21 @@ export async function act(f: FormData) {
     )
       throw Error();
     if (age < 1 && /https?:\/\//i.test(body)) throw Error();
+    let episodeTitle: string | undefined;
     if (op === "episode") {
+      const n = Number(v("n"));
+      if (!positive(n) || !positive(Number(id))) throw Error();
       const anime = (await catalog("show/" + Number(id))).items[0];
+      if (!anime || anime.id !== Number(id)) throw Error();
       if (
-        !anime ||
-        anime.id !== Number(id) ||
-        Number(v("n")) >
-          Math.max(anime.episodes || 0, (await episodes(anime.id)).length, 1)
+        positive(anime.episodes)
+          ? n > anime.episodes
+          : !(await episodePage(anime, pageOf(n))).rows.some(
+              (r) => r.episode_number === n,
+            )
       )
         throw Error();
+      episodeTitle = anime.title;
     }
     if (op === "post" && f.has("upload")) {
       if (
@@ -335,14 +342,7 @@ export async function act(f: FormData) {
           n,
         );
         if (!thread) {
-          const show =
-            sampleTitle(mal) ||
-            (
-              await one(
-                "select obj->>'title' title from provider_snapshots,jsonb_array_elements(payload->'items') obj where obj->>'id'=$1",
-                id,
-              )
-            )?.title;
+          const show = episodeTitle;
           if (!show) throw Error();
           const p = await one(
             "insert into posts(community_id,author_id,title,content,content_text,linked_mal_id) select id,created_by,$1,'{}','Discuss this episode. Mark spoilers for later episodes.',$2 from communities where slug='episodes' returning id",
@@ -562,31 +562,23 @@ export async function save(
   const user = await viewer();
   if (!user?.username) return "login";
   if (
-    !Number.isSafeInteger(id) ||
-    id <= 0 ||
+    !positive(id) ||
     !["watching", "planned", "completed", "dropped", "remove"].includes(
       status,
     ) ||
     (score !== null && (!Number.isInteger(score) || score < 1 || score > 10))
   )
     return "Check your rating and show.";
-  const show = (await catalog("show/" + Number(id))).items.find(
-    (x) => x.id === id,
-  );
-  if (
-    !show ||
-    !Number.isInteger(progress) ||
-    progress < 0 ||
-    (show.episodes != null && progress > show.episodes)
-  )
-    return "Invalid episode progress or unavailable anime.";
-  if (status === "remove")
+  if (status === "remove") {
     await q(
       "delete from watchlists where user_id=$1 and mal_id=$2",
       user.id,
       id,
     );
-  else
+  } else {
+    const show = (await catalog("show/" + id)).items.find((x) => x.id === id);
+    if (!show || !validProgress(progress, show.episodes))
+      return "Invalid episode progress or unavailable anime.";
     await q(
       "insert into watchlists(user_id,mal_id,status,episodes_watched,score) values($1,$2,$3,$4,$5) on conflict(user_id,mal_id) do update set status=excluded.status,episodes_watched=excluded.episodes_watched,score=excluded.score,updated_at=now()",
       user.id,
@@ -595,6 +587,7 @@ export async function save(
       progress,
       score,
     );
+  }
   revalidatePath("/", "layout");
   return "ok";
 }

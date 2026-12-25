@@ -1,4 +1,5 @@
 ﻿import { test, expect, Browser } from "@playwright/test";
+import sample from "../src/modules/metadata/sample.json";
 async function user(browser: Browser) {
   const page = await browser.newPage();
   await page.goto("/auth/signin");
@@ -58,9 +59,9 @@ test("spoilers, votes, independent reports and owner review", async ({
 });
 test("episode discussion is reused", async ({ browser }) => {
   const page = await user(browser);
-  await page.locator("article a").first().click();
-  await page.getByText("Episodes", { exact: true }).click();
-  await page.getByText("Episode 1", { exact: true }).first().click();
+  const show = sample.find((anime) => anime.episodes && anime.episodes > 0)!;
+  await page.goto("/anime/" + show.id + "?episodePage=1");
+  await page.locator('#episodes a[href$="/episodes/1"]').click();
   await page
     .getByText("Start episode discussion")
     .or(page.getByText("Conversation"))

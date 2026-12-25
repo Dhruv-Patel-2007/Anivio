@@ -1,12 +1,14 @@
 # Anivio | Team handover and implementation context
 
-**M2 handover · Code reviewed through `5a1f869` · Three-person project**
+**M3.8 handover · Three-person project**
 
 Anivio helps people discover seasonal anime, track what they watch and find recommendations inside conversations. A reader can open a show mentioned in a post, save it without leaving the discussion, then join a thread for an episode. This is the main flow to demonstrate and protect when changing the app.
 
 **Current state** — Local Google and Discord authentication passed with separate accounts on the recreated development database. The [M2 test record](docs/DEVELOPMENT.md#m2-verification-and-regression-checks) covers the reply and 404 fixes. Hosted staging, recovery and launch remain open.
 
 ## Project progress at a glance
+
+The [M3.7 verification record](docs/DEVELOPMENT.md#m37-outage-and-recovery-verification) covers simulated Tenrai and Redis failures. The [M3.8 audit](docs/DEVELOPMENT.md#m38-performance-accessibility-and-layout) covers poster loading, keyboard navigation, responsive layouts and remaining release checks.
 
 **Ready for a local group demo.** All three teammates can run the preview independently. Google sign-in also worked with Neon on one development machine. The team has not yet verified the full journey on a deployed site.
 
@@ -28,7 +30,7 @@ Checked items describe code in the repository. See [verification evidence](#evid
 |---|---|---|
 | Provider fallback | Tenrai and stored snapshots are available. AniList is absent. | Confirm whether the second provider remains in scope. If retained, validate usage terms and exact MAL ID matching before integration. |
 | Discovery layout | The trending section uses grid row three and season options are dynamic. | Recheck short, filtered grids and narrow screens. |
-| Catalogue results | Ranking uses page offsets. Filters apply to one provider page. Episode fetching now follows up to 20 pages and deduplicates results. | Check sparse episode data, partial outages and cross-page filtering. |
+| Catalogue results | Tenrai supplies global ranks and filters before pagination. Episode lists load a single numbered page on demand. | Check browser recovery after service outages. |
 | Account settings | Private account details, default feed sort and watchlist layout are available. | Check preferences on shared devices after switching accounts. |
 | Product measurement | The app has error monitoring code. The discussion-to-save conversion is unmeasured. | Define privacy-conscious aggregate counts for preview opens and saves originating from previews. |
 
@@ -315,7 +317,7 @@ Preserve the M0–M9 order for release decisions. Each row separates existing wo
 | M0 · Provider preparation | Sample data, MAL validation and outage tests | Confirm live coverage, permissions, quotas and artwork rights. Decide whether another provider is required. |
 | M1 · Foundation | Next.js, Ice shell, grid, SQL migrations and CI definition | Verify clean builds, responsive screens and preview deployment. |
 | M2 · Identity | Local Google and Discord sessions, profile settings, private lists and deletion verified | Validate both callbacks and external provider revocation in staging. |
-| M3 · Discovery | Seasons, top, search, details, episodes and snapshots | Verify full pagination, global ranking, live outages and missing episode data. |
+| M3 · Discovery | Seasons, global ranks, filters, snapshots, episode pages, watchlist progress, outage recovery and local accessibility and layout audit | M3.9 branch review and CI. Verify mobile 4G performance and manual accessibility before release. |
 | M4 · Publishing | Communities, editor, drafts, mentions, media handlers | Verify signed uploads end to end, rejected files, orphan cleanup and cross-user isolation. |
 | M5 · Discussion | Thread paths, voting, ranking, spoiler reveal and branch navigation | Verify order, concurrent writes and hosted latency under load. |
 | M6 · Tracking | Private lists, previews, tagged posts and episode reuse | Test mobile preview accessibility, remote titles, unknown episode totals and concurrent thread creation. |

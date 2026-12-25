@@ -98,9 +98,54 @@ a:hover {
 .right {
   margin-left: auto;
 }
+html {
+  scroll-padding-block: 84px;
+}
+.skip-link {
+  position: fixed;
+  top: -100%;
+  left: 12px;
+  background: var(--card);
+  padding: 12px;
+  z-index: 11;
+}
+.skip-link:focus {
+  top: 8px;
+}
+.brand,
+.results a {
+  min-height: 44px;
+}
+article > a {
+  display: block;
+}
+.right > .primary {
+  display: block;
+  max-width: 150px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  line-height: 44px;
+  text-align: center;
+}
+footer a,
+.panel small a,
+.line > a,
+.bar > a,
+.row > a,
+.detail aside a,
+main p > a,
+.detail > div > a,
+.panel h2 > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+}
 .right > a,
 nav a,
 summary {
+  min-width: 44px;
   display: flex;
   align-items: center;
   min-height: 44px;
@@ -331,6 +376,9 @@ input::placeholder {
   gap: 8px;
   flex-wrap: wrap;
 }
+.filters fieldset {
+  display: contents;
+}
 .filters select {
   font-size: 13px;
   padding: 8px;
@@ -345,7 +393,7 @@ input::placeholder {
 }
 .filters label select {
   border: none;
-  min-height: 42px;
+  min-height: 44px;
   color: var(--foreground);
 }
 .filters svg {
@@ -367,12 +415,34 @@ article:hover {
   position: relative;
 }
 .cover {
+  height: auto;
   display: block;
   aspect-ratio: 2/3;
   width: 100%;
   object-fit: cover;
   background: var(--surface-2);
   border-radius: 10px;
+}
+.missing-art {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  text-align: center;
+  color: var(--interactive);
+  background: var(--surface-2);
+}
+#episodes {
+  clear: both;
+  margin-block: 20px;
+}
+#episodes summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 44px;
+  color: var(--interactive);
+}
+#episodes .row {
+  min-height: 44px;
 }
 .save,
 .score {
@@ -460,6 +530,15 @@ p {
 .line {
   flex-wrap: wrap;
   margin: 12px 0;
+}
+.pagination a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .row {
   border-bottom: 1px solid var(--border-subtle);
@@ -647,6 +726,14 @@ footer {
   }
 }
 @media (max-width: 480px) {
+  header > div,
+  .right {
+    gap: 4px;
+  }
+  .right > .primary {
+    max-width: calc(94vw - 206px);
+    padding-inline: 8px;
+  }
   .filters label {
     padding-left: 0;
   }

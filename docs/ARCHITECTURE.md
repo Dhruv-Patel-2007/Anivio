@@ -15,6 +15,10 @@ This document defines the overarching technical architecture of the Anivio Anime
 
 ### Provider and runtime decisions
 
+Episode pages use `episodes/{malId}/{page}` cache keys and the same cooldown, lock and snapshot policy as catalogue reads. Tenrai returns up to 100 numbered episodes per page. Direct episode links request the relevant page. At a boundary with an unknown total, the thread checks the adjacent page for the next recorded number. Legacy episode rows remain available when the provider fails before a page snapshot exists.
+
+The catalogue uses React request memoization and Next.js `unstable_cache` with 300-second revalidation ahead of Redis and PostgreSQL. A fresh snapshot refills a missing Redis entry only for its remaining lifetime. Stale and unavailable results are shared during a render but excluded from the framework success cache so a retry can recover immediately. Stale results carry their original timestamp. Provider 404s populate Redis for ten minutes without overwriting the last good PostgreSQL snapshot. See [backend caching rules](BACKEND.md#7-caching--revalidation-matrix).
+
 [Tenrai terms](https://tenrai.org/terms) permit application caching subject to third-party rights and technical limits. Use the last successful snapshot with its timestamp on failure. The [AniList API terms](https://docs.anilist.co/guide/terms-of-use) disallow backup use and restrict competing trackers. AniList has been removed from the provider chain. Production never fills a failed response with the development sample.
 
 Production startup validates configuration in the Node instrumentation hook. Sentry receives route templates, error category and digest without raw request data. The editor downloads on demand. Redis coordinates per-key fetches and atomic rate limits. Missing Redis prevents new rate-limited operations while previously cached metadata remains available.

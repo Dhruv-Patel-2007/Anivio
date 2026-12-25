@@ -533,8 +533,8 @@ export interface MetadataProvider {
 ### 6.2 The Six Mandatory Adapter Wrapping Rules (LOCKED)
 1. **Timeout & Retries**: 5-second socket timeout; max 2 retries with exponential backoff and randomized jitter.
 2. **Rate Limit Handling**: Strictly honor upstream `Retry-After` headers on HTTP 429. Cache 404 responses negatively for 10 minutes.
-3. **Token Bucket Consumption**: Consume a Redis token before dispatching outbound requests; release token immediately if satisfied by local cache.
-4. **Single-Flight Mutex**: Enforce an in-memory/Redis mutex lock per entity key so that concurrent misses for the same anime generate exactly one upstream fetch.
+3. **Token bucket**. Cache hits consume no provider tokens. Before every attempt, including retries and episode pages, one Lua operation checks the shared cooldown and takes a token from a bucket with capacity two and refill rate two per second. Only token exhaustion waits 510 ms for one more attempt. A longer active cooldown wins over a shorter 429 response.
+4. **Concurrent reads**. Catalogue requests share an in-process promise and a per-key Redis lock with a 40-second safety expiry. The owner rechecks Redis and releases the lock by comparing its UUID atomically. Other callers return dated snapshots or poll briefly for a cache fill. Episode reads share one promise per show within each process.
 5. **Snapshot Persistence**: Automatically write an upsert row to `provider_snapshots` before returning. If outbound network fails, immediately serve the latest snapshot with `DegradedNotice`.
 6. **Error Isolation**: Never throw raw network or provider errors across the module boundary. Return a typed `Result<T, ProviderError>` object.
 
@@ -542,13 +542,16 @@ export interface MetadataProvider {
 
 ## 7. Caching & Revalidation Matrix
 
+An initial Redis read error skips further Redis work for that key. Serve a fresh PostgreSQL snapshot, a dated stale snapshot or an explicit unavailable state. Legacy episode rows use the oldest fetch time on that page. An unavailable anime search returns HTTP 503 and an empty array for autocomplete compatibility. A successful search with no matches returns HTTP 200.
+
+Catalogue keys encode the collection, optional page number and normalized genre, status and order parameters. Default season keys stay compatible with the daily job. Search text occupies one encoded path segment. Top Anime uses `/anime?order_by=rank&sort=asc` because Tenrai's top endpoint can return tied scores out of rank order. Keep the provider's order and rank field. Use `last_visible_page`, then `has_next_page`, then the raw row count before SFW exclusions to determine navigation.
+
 | Data Layer | Cache Strategy | Duration | Invalidation Mechanism |
 |---|---|---|---|
-| Season & Top Lists | Next.js `'use cache'` | 24 Hours | Time-based; refreshed by daily cron |
-| Show Detail & Synopsis | Next.js Cache + `provider_snapshots` | 24 Hours | Time-based, or manual refresh when score shifts materially |
-| Anime Search Results | Upstash Redis | 1 Hour | Time-based (negative misses cached 5 minutes) |
+| Season, top and show detail | Redis and PostgreSQL snapshots | 24 hours | On access. Daily job reads the current season |
+| Anime search results | Redis and PostgreSQL snapshots | 1 hour | Empty search results expire in 5 minutes |
 | Inline Tag Hover Payload | Route Handler + Redis | 24 Hours | Time-based |
-| Airing Episode Lists | PostgreSQL `episodes` table | 7 Days | Daily cron job (refreshing currently airing shows only) |
+| Episode lists | Redis and per-page PostgreSQL snapshots plus normalized `episodes` rows | 24 hours, 10 minutes for empty pages | On access by MAL ID and episode page |
 | Post Body & Metadata | Next.js Server Component Cache | 60 Seconds | Tagged invalidation on post edit, removal, or report |
 | Comment Tree | Direct Database Query (GiST index) | **NEVER** | Always live query (<400ms server budget) |
 | User Profile | Framework Cache | 60 Seconds | Tagged invalidation on username or avatar update |
