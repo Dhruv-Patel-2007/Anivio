@@ -15,6 +15,50 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { canModerate, setCommunityRole, setMembership } from "./membership";
+
+export async function changeMembership(
+  expectedUser: string,
+  community: string,
+  join: boolean,
+) {
+  const user = await viewer();
+  if (!user?.username || user.id !== expectedUser) return false;
+  let ok = false;
+  await atomic(async (run) => {
+    ok = await setMembership(run, user.id, community, join);
+  });
+  revalidatePath("/", "layout");
+  return ok;
+}
+
+export async function changeRole(
+  expectedUser: string,
+  community: string,
+  _state: string,
+  form: FormData,
+) {
+  const user = await viewer();
+  if (!user?.username || user.id !== expectedUser)
+    return "Sign in again and retry.";
+  const name = String(form.get("username") ?? "").trim();
+  const role = String(form.get("role") ?? "");
+  if (!name) return "Enter a member’s username.";
+  let ok = false;
+  try {
+    await atomic(async (run) => {
+      ok = await setCommunityRole(run, user.id, community, name, role);
+    });
+  } catch {
+    return "Couldn’t update this role. Try again.";
+  }
+  if (!ok)
+    return "No change. Check the username, current role and your permissions.";
+  revalidatePath("/", "layout");
+  return role === "moderator"
+    ? "Moderator appointed."
+    : "Moderator returned to member.";
+}
 export async function reveal(kind: string, id: string) {
   const [r] = await q(
     kind === "post"
@@ -208,14 +252,10 @@ export async function act(f: FormData) {
     await atomic(async (run) => {
       const one = async (sql: string, ...a: any[]) => (await run(sql, ...a))[0];
       const can = async (cid: string) =>
-        user.role === "admin" ||
-        !!(await one(
-          "select 1 from community_members where community_id=$1 and user_id=$2 and role in ('owner','moderator')",
-          cid,
-          uid,
-        ));
+        user.role === "admin" || canModerate(run, uid, cid);
       if (op === "delete") {
         if (title !== "DELETE MY ACCOUNT") throw Error();
+        await run("select id from users where id=$1 for update", uid);
         for (const t of ["sessions", "accounts"])
           await run("delete from " + t + ' where "userId"=$1', uid);
         await run(
@@ -223,10 +263,18 @@ export async function act(f: FormData) {
           uid,
         );
         await run(
-          "update communities set member_count=greatest(0,member_count-1) where id in (select community_id from community_members where user_id=$1)",
+          "select id from communities where id in (select community_id from community_members where user_id=$1) order by id for update",
           uid,
         );
-        await run("delete from community_members where user_id=$1", uid);
+        const removed = await run(
+          "delete from community_members where user_id=$1 returning community_id",
+          uid,
+        );
+        if (removed.length)
+          await run(
+            "update communities c set member_count=(select count(*) from community_members where community_id=c.id) where c.id in (select jsonb_array_elements_text($1::jsonb)::uuid)",
+            JSON.stringify(removed.map((r) => r.community_id)),
+          );
         await run("delete from watchlists where user_id=$1", uid);
         await run("delete from notifications where recipient=$1", uid);
         await run(
@@ -250,33 +298,21 @@ export async function act(f: FormData) {
       }
       if (op === "read")
         await run("update notifications set seen=true where recipient=$1", uid);
-      if (op === "join" || op === "leave") {
-        await run("select id from communities where id=$1 for update", id);
-        await run(
-          op === "join"
-            ? "insert into community_members(community_id,user_id) values($1,$2) on conflict do nothing"
-            : "delete from community_members where community_id=$1 and user_id=$2 and role='member'",
-          id,
-          uid,
-        );
-        await run(
-          "update communities set member_count=(select count(*) from community_members where community_id=$1) where id=$1",
-          id,
-        );
-      }
       if (op === "post" || op === "edit") {
         if (!body || Buffer.byteLength(body) > 50000) throw Error();
         const c = await one("select * from communities where slug=$1", slug);
+        if (
+          !c ||
+          (!(await one(
+            "select 1 from community_members where community_id=$1 and user_id=$2 for share",
+            c.id,
+            uid,
+          )) &&
+            !(op === "edit" && user.role === "admin"))
+        )
+          throw Error();
         let pid = id;
         if (op === "post") {
-          if (
-            !(await one(
-              "select 1 from community_members where community_id=$1 and user_id=$2",
-              c.id,
-              uid,
-            ))
-          )
-            throw Error();
           pid = (
             await one(
               "insert into posts(community_id,author_id,title,content,content_text,is_spoiler,hot_rank) values($1,$2,$3,'{}',$4,$5,hot_rank(0,now())) returning id",

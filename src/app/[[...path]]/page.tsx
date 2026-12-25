@@ -16,6 +16,7 @@ import { catalog, Show, seasonOptions } from "@/modules/metadata";
 import { act } from "@/modules/actions";
 import { canCreateCommunity } from "@/modules/community";
 import { CreateCommunity } from "@/components/CreateCommunity";
+import { Membership, ModeratorForm } from "@/components/Membership";
 import Pixel from "@/components/Pixel";
 import Sky from "@/components/Sky";
 import {
@@ -154,6 +155,17 @@ async function PageContent({ params, searchParams }: Params) {
   ] as const;
   const mod = (c?: Row) =>
     me?.role === "admin" || ["moderator", "owner"].includes(c?.role ?? "");
+  const membership = (c: Row) => (
+    <Membership
+      key={c.id}
+      viewer={uid ?? null}
+      community={c.id}
+      name={c.name}
+      role={c.role}
+      count={c.member_count}
+      back={url}
+    />
+  );
   const hidden = (op: string, id = "", kind = "post") => (
     <>
       <input type="hidden" name="op" value={op} />
@@ -346,7 +358,7 @@ async function PageContent({ params, searchParams }: Params) {
           <div className="line">
             {actions(p)}
             <a href={dest}>{p.comment_count} replies</a>
-            {(mod(c) || p.author_id === uid) && (
+            {(mod(c) || (c?.role && p.author_id === uid)) && (
               <a href={"/c/" + p.slug + "/submit?edit=" + p.id}>Edit</a>
             )}
             {mod(c) && (
@@ -738,14 +750,8 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
             )
             .map((c) => (
               <div className="row" key={c.id}>
-                <a href={"/c/" + c.slug}>
-                  {c.name} · {c.member_count} members
-                </a>
-                {button(
-                  c.role ? "leave" : "join",
-                  c.role ? "Joined" : "Join",
-                  c.id,
-                )}
+                <a href={"/c/" + c.slug}>{c.name}</a>
+                {membership(c)}
               </div>
             ))}
         </>
@@ -776,7 +782,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
       if (c && sub === "p") return thread(detail);
       if (c && sub === "submit") {
         if (!uid) redirect("/auth/signin?back=" + encodeURIComponent(url));
-        if (!c.role && !mod(c)) notFound();
+        if (!c.role && !(s.edit && mod(c))) notFound();
         const [p] = s.edit
           ? await q(
               "select * from visible_posts where id=$1 and community_id=$2 and (author_id=$3 or $4::boolean)",
@@ -848,12 +854,11 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
             {c && (
               <>
                 <p>{c.description}</p>
-                {button(
-                  c.role ? "leave" : "join",
-                  c.role ? "Joined" : "Join",
-                  c.id,
-                )}
+                {membership(c)}
                 {c.role && <a href={url + "/submit"}>Create post →</a>}
+                {c.role === "owner" && (
+                  <ModeratorForm viewer={uid} community={c.id} />
+                )}
               </>
             )}
             <h2>Communities</h2>
@@ -1128,28 +1133,26 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
           <h1>Reports</h1>
           {(
             await q(
-              "select r.*,p.community_id,coalesce(c.content,p.title) body from reports r left join comments c on c.id=r.target_id join posts p on p.id=coalesce(c.post_id,r.target_id) where state='open'",
+              "select r.*,p.community_id,coalesce(c.content,p.title) body from reports r left join comments c on r.target_type='comment' and c.id=r.target_id join posts p on p.id=case when r.target_type='comment' then c.post_id else r.target_id end where r.state='open' and ($1::boolean or exists(select from community_members m where m.community_id=p.community_id and m.user_id=$2 and m.role in ('owner','moderator')))",
+              me?.role === "admin",
+              uid,
             )
-          )
-            .filter((r) =>
-              mod(communities.find((c) => c.id === r.community_id)!),
-            )
-            .map((r) => (
-              <section className="panel" key={r.id}>
-                {r.reason} · {r.body}
-                <div className="line">
-                  {[
-                    "resolve",
-                    "remove",
-                    ...(me?.role === "admin" ? ["ban"] : []),
-                  ].map((op) => (
-                    <div key={op}>
-                      {button(op, op, r.target_id, r.target_type)}
-                    </div>
-                  ))}
-                </div>
-              </section>
-            ))}
+          ).map((r) => (
+            <section className="panel" key={r.id}>
+              {r.reason} · {r.body}
+              <div className="line">
+                {[
+                  "resolve",
+                  "remove",
+                  ...(me?.role === "admin" ? ["ban"] : []),
+                ].map((op) => (
+                  <div key={op}>
+                    {button(op, op, r.target_id, r.target_type)}
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
         </>
       );
     if (Object.hasOwn(policies, section))
