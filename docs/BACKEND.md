@@ -542,6 +542,8 @@ export interface MetadataProvider {
 
 ## 7. Caching & Revalidation Matrix
 
+Catalogue keys encode the collection, optional page number and normalized genre, status and order parameters. Default season keys stay compatible with the daily job. Search text occupies one encoded path segment. Top Anime uses `/anime?order_by=rank&sort=asc` because Tenrai's top endpoint can return tied scores out of rank order. Keep the provider's order and rank field. Use `last_visible_page`, then `has_next_page`, then the raw row count before SFW exclusions to determine navigation.
+
 | Data Layer | Cache Strategy | Duration | Invalidation Mechanism |
 |---|---|---|---|
 | Season, top and show detail | Redis and PostgreSQL snapshots | 24 hours | On access. Daily job reads the current season |

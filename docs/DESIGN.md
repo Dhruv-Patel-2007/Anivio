@@ -192,7 +192,7 @@ In dark interfaces, elevation is communicated through surface brightness and bor
 | **ErrorState** | Client | Alert triangle icon, friendly explanation, Retry CTA button | Default | Provides explicit recovery action without dumping stack traces. |
 | **DegradedNotice** | Server | Warning icon, notice message with snapshot timestamp ("Showing cached anime data") | Inline banner | Informs user that upstream data provider is down without blocking reading. |
 | **Toast** | Client | Floating transient alert (success, warning, error) | Visible (auto-dismiss 4s), Dismissed | Rendered via accessible portal with `aria-live="polite"`. |
-| **Pagination** | Client | "Load More" button or cursor-based previous/next links | Idle, Loading | Supports keyset cursor pagination for infinite feeds. |
+| **Pagination** | Server links | Catalogue page number with Previous, Next and distant First/Last links | Current page, terminal page, cached | Show all eligible results before navigation. Preserve selected filters and allow links to wrap on mobile. Discussion feeds use cursors. |
 
 ---
 

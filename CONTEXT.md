@@ -1,6 +1,6 @@
 # Anivio | Team handover and implementation context
 
-**M3.4 handover · Three-person project**
+**M3.5 handover · Three-person project**
 
 Anivio helps people discover seasonal anime, track what they watch and find recommendations inside conversations. A reader can open a show mentioned in a post, save it without leaving the discussion, then join a thread for an episode. This is the main flow to demonstrate and protect when changing the app.
 
@@ -8,7 +8,7 @@ Anivio helps people discover seasonal anime, track what they watch and find reco
 
 ## Project progress at a glance
 
-The [M3.4 verification record](docs/DEVELOPMENT.md#m34-verification) covers development Redis and Neon tests. The next task is M3.5. Seven of 25 sampled top titles had a provider rank different from the locally calculated position.
+The [M3.5 verification record](docs/DEVELOPMENT.md#m35-catalogue-verification) covers provider rankings, cross-page filters and navigation. M3.6 focuses on show details, missing episode data and episode integration.
 
 **Ready for a local group demo.** All three teammates can run the preview independently. Google sign-in also worked with Neon on one development machine. The team has not yet verified the full journey on a deployed site.
 
@@ -317,7 +317,7 @@ Preserve the M0–M9 order for release decisions. Each row separates existing wo
 | M0 · Provider preparation | Sample data, MAL validation and outage tests | Confirm live coverage, permissions, quotas and artwork rights. Decide whether another provider is required. |
 | M1 · Foundation | Next.js, Ice shell, grid, SQL migrations and CI definition | Verify clean builds, responsive screens and preview deployment. |
 | M2 · Identity | Local Google and Discord sessions, profile settings, private lists and deletion verified | Validate both callbacks and external provider revocation in staging. |
-| M3 · Discovery | Seasons, top, search, details, episodes and snapshots | Verify full pagination, global ranking, live outages and missing episode data. |
+| M3 · Discovery | Seasons, global ranks, cross-page filters, pagination and snapshot checks | Verify episode detail coverage, browser outage recovery and performance. |
 | M4 · Publishing | Communities, editor, drafts, mentions, media handlers | Verify signed uploads end to end, rejected files, orphan cleanup and cross-user isolation. |
 | M5 · Discussion | Thread paths, voting, ranking, spoiler reveal and branch navigation | Verify order, concurrent writes and hosted latency under load. |
 | M6 · Tracking | Private lists, previews, tagged posts and episode reuse | Test mobile preview accessibility, remote titles, unknown episode totals and concurrent thread creation. |

@@ -67,8 +67,8 @@ Anivio operates as a **contextualized social discovery engine** that bridges dis
 - **`FR-005` (Karma Tracking - P0)**: Karma reflects net sum of upvotes/downvotes received on authored content. Denormalized integer column updated asynchronously via background jobs and reconciled via daily repair scripts.
 
 ### 2.3 Anime Discovery & Show Pages
-- **`FR-006` (Current Season Grid - P0)**: Responsive poster grid at `/season` displaying airing anime. 24h cache via `'use cache'`. Displays cached `provider_snapshots` with `DegradedNotice` if upstream API is unavailable.
-- **`FR-007` (Top Anime List - P0)**: Paginated ranking at `/top` of highest-rated anime with keyset pagination.
+- **`FR-006` (Current Season Grid - P0)** — Discover and the season archive show the full eligible provider page. Genre and airing status apply before pagination across discovery, archive, anime search and rankings. Sort by popularity, score or provider title outside Top Anime. Preserve criteria in links, reset to page one on filter changes and show dated snapshots during outages.
+- **`FR-007` (Top Anime List - P0)** — The numbered pages at `/top` use the provider’s global rank. Keep gaps after filtering or SFW exclusions. Show “Unranked” when the provider supplies no positive integer rank.
 - **`FR-008` (Debounced Anime Search - P0)**: Search endpoint `/api/search/anime` debounced at 300ms. Returns keyboard-navigable listbox with thumbnail, title, year, and score. Cached 1h in Redis; 30 req/min per IP rate limit.
 - **`FR-009` (Show Detail Page - P0)**: View at `/anime/[malId]` rendering poster, title, score, genres, synopsis, episode list, and related threads. Prominently displays MyAnimeList attribution.
 
