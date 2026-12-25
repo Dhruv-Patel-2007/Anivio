@@ -8,6 +8,7 @@ vi.mock("@/lib/limits", () => ({
 }));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }));
 import { catalog, episodes } from "../modules/metadata";
+import { browse } from "../modules/metadata/browse";
 beforeEach(() => {
   query.mockReset();
   allow.mockResolvedValue(true);
@@ -19,6 +20,46 @@ test("fresh snapshots perform no outbound requests", async () => {
   query.mockResolvedValue([{ fetched_at: new Date(), payload }]);
   expect(await catalog("show/42")).toEqual(payload);
   expect(fetch).not.toHaveBeenCalled();
+});
+
+test("provider rank gaps survive SFW exclusions, snapshots and missing ranks", async () => {
+  query.mockResolvedValue([]);
+  const key = browse("top", { genre: "Action", page: "2" }).key;
+  const data = [47, 48, 55, null].map((rank, i) => ({
+    mal_id: i + 1,
+    title: "Title",
+    rating: i === 1 ? "Rx" : "PG - Children",
+    genres: [],
+    rank,
+  }));
+  vi.mocked(fetch).mockResolvedValue(
+    Response.json({
+      data,
+      pagination: { last_visible_page: 3, has_next_page: true },
+    }),
+  );
+  const result = await catalog(key);
+  expect(result.items.map((x) => x.rank)).toEqual([47, 55, null]);
+  expect(result.lastPage).toBe(3);
+  expect(result.hasNext).toBe(true);
+  expect(JSON.parse(query.mock.calls[1][3])).toEqual(result);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test("stale filtered pages retain navigation metadata", async () => {
+  const payload = {
+    items: [{ id: 42, rank: 90 }],
+    source: "Tenrai",
+    lastPage: 5,
+    hasNext: true,
+  };
+  query.mockResolvedValue([{ payload, fetched_at: new Date(0) }]);
+  vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 429 }));
+  const result = await catalog(
+    browse("top", { page: "3", genre: "Adventure" }).key,
+  );
+  expect(result).toMatchObject(payload);
+  expect(result.notice).toContain("1970");
 });
 test("throttling returns a dated snapshot", async () => {
   query.mockResolvedValue([
