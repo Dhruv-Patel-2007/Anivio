@@ -12,8 +12,9 @@ import sample from "./sample.json";
 import { q, demo } from "@/lib/db";
 import { allowProvider, pauseProvider, redis } from "@/lib/limits";
 export { redis };
-import { safeTitle, cachedResult } from "./policy";
+import { safeTitle, cachedNotice, cachedResult } from "./policy";
 import { unstable_cache } from "next/cache";
+import { cache } from "react";
 export type Show = {
   id: number;
   title: string;
@@ -36,6 +37,7 @@ const pending = new Map<string, Promise<Result>>();
 type Result = {
   items: Show[];
   source: string;
+  state?: "stale" | "unavailable";
   notice?: string;
   hasNext?: boolean;
   lastPage?: number;
@@ -100,22 +102,36 @@ export async function episodePage(show: Show, page: number) {
       ? undefined
       : await catalog("episodes/" + show.id + "/" + page);
   let rows = result?.episodeRows;
+  let notice = result?.notice;
+  let state = result?.state;
   if (!rows && result?.notice) {
     // Older snapshots predate per-page metadata. Keep those episodes readable.
     const start = (page - 1) * EPISODES_PER_PAGE;
-    rows = (await q(
-      "select episode_number,title from episodes where mal_id=$1 and episode_number>$2 and episode_number<=$3 order by episode_number",
+    const saved = await q(
+      "select episode_number,title,provider_fetched_at from episodes where mal_id=$1 and episode_number>$2 and episode_number<=$3 order by episode_number",
       show.id,
       start,
       Math.min(MAX_INTEGER, start + EPISODES_PER_PAGE),
-    )) as Episode[];
+    );
+    if (saved.length) {
+      rows = saved.map(({ episode_number, title }) => ({
+        episode_number,
+        title,
+      }));
+      const oldest = Math.min(
+        ...saved.map((row) => new Date(row.provider_fetched_at).getTime()),
+      );
+      notice = cachedNotice(new Date(oldest));
+      state = "stale";
+    }
   }
   const lastPage = total ? pageOf(total) : result?.lastPage;
   return {
     rows: episodeWindow(total, page, rows ?? []),
     lastPage,
     hasNext: lastPage ? page < lastPage : !!result?.hasNext,
-    notice: result?.notice,
+    notice,
+    state,
   };
 }
 async function upstream(key: string) {
@@ -179,7 +195,13 @@ const unlock = `if redis.call("GET", KEYS[1]) == ARGV[1] then
 end return 0`;
 
 async function load(key: string): Promise<Result> {
-  const cached = await redis?.get<Result>(key).catch(() => null);
+  // A transport failure is different from a miss. Do not pay another timeout
+  // for a refill or lock, or call the provider without its rate limiter.
+  let redisFailed = false;
+  const cached = await redis?.get<Result>(key).catch(() => {
+    redisFailed = true;
+    return null;
+  });
   if (cached) return cached;
   const [old] = await q(
     "select * from provider_snapshots where cache_key=$1",
@@ -189,13 +211,15 @@ async function load(key: string): Promise<Result> {
     const age = Math.max(0, Date.now() - new Date(old.fetched_at).getTime());
     const remaining = lifetime(key, old.payload) * 1000 - age;
     if (remaining > 0) {
+      if (redisFailed) return old.payload;
       await redis
         ?.set(key, old.payload, { px: remaining, nx: true })
         .catch(() => null);
       return old.payload;
     }
+    if (redisFailed) return cachedResult(old.payload, old.fetched_at);
   }
-  if (!demo || process.env.LIVE_METADATA === "true") {
+  if (!redisFailed && (!demo || process.env.LIVE_METADATA === "true")) {
     const lock = "fetch:" + key;
     const owner = crypto.randomUUID();
     let acquired = false;
@@ -247,6 +271,7 @@ async function load(key: string): Promise<Result> {
     return {
       items: [],
       source: "Tenrai",
+      state: "unavailable",
       notice: "Anime data temporarily unavailable. Try again shortly.",
     };
   const { kind, val, page, params } = parseKey(key);
@@ -297,33 +322,34 @@ export function seasonOptions(): string[] {
   const years = Array.from({ length: 12 }, (_, i) => currentYear + 1 - i);
   return years.flatMap((y) => SEASON_ORDER.map((t) => `${y}-${t}`));
 }
-// Keep transient outages out of the framework's five-minute success cache.
-class Unavailable extends Error {
+// Return degraded responses to this caller without caching them as successes.
+class DegradedResult extends Error {
   constructor(readonly result: Result) {
     super("Metadata unavailable");
   }
 }
-export function catalog(key: string) {
+// Metadata, body and discussion previews can read the same key sequentially.
+// Share it within one render, including failures, but allow the next request to retry.
+export const catalog = cache(function catalog(key: string) {
   if (!pending.has(key))
     pending.set(
       key,
       unstable_cache(
         async () => {
           const result = await load(key);
-          if (result.notice && !result.items.length && !demo)
-            throw new Unavailable(result);
+          if (result.state) throw new DegradedResult(result);
           return result;
         },
-        [demo ? "preview" : "live", "m35", key],
+        [demo ? "preview" : "live", "m37", key],
         {
           revalidate: 300,
         },
       )()
         .catch((error: unknown) => {
-          if (error instanceof Unavailable) return error.result;
+          if (error instanceof DegradedResult) return error.result;
           throw error;
         })
         .finally(() => pending.delete(key)),
     );
   return pending.get(key)!;
-}
+});

@@ -507,13 +507,15 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
         (inThread && (!positive(n) || String(n) !== detail))
       )
         notFound();
-      const { items, source, notice } = await catalog("show/" + Number(key)),
+      const { items, source, notice, state } = await catalog(
+          "show/" + Number(key),
+        ),
         a = items[0];
-      if (!a && notice?.includes("unavailable"))
+      if (!a && state === "unavailable")
         return (
           <>
             <h1>Show unavailable</h1>
-            <p>{notice}</p>
+            <p role="status">{notice}</p>
             <a href={url}>Retry</a>
           </>
         );
@@ -536,6 +538,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
         lastPage,
         hasNext,
         notice: episodeNotice,
+        state: episodeState,
       } = await episodePage(a, page);
       if (!inThread && lastPage && page > lastPage) redirect(listUrl(lastPage));
       if (inThread) {
@@ -574,7 +577,11 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
               {a.title} · Episode {detail}
             </h1>
             {rows[index].title && <p>{rows[index].title}</p>}
-            {episodeNotice && <small>{episodeNotice}</small>}
+            {(notice || episodeNotice) && (
+              <p role="status">
+                {episodeNotice || notice} <a href={url}>Retry</a>
+              </p>
+            )}
             <div
               className="line pagination"
               role="navigation"
@@ -621,7 +628,11 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
           </aside>
           <div>
             <h1>{a.title}</h1>
-            {notice && <small>{notice}</small>}
+            {notice && (
+              <p role="status">
+                {notice} {state && <a href={listUrl(page)}>Retry</a>}
+              </p>
+            )}
             {a.original && a.original !== a.title && <p>{a.original}</p>}
             <p>
               ★ {a.score ?? "Unrated"} · {a.format || "Anime"} · {a.status} ·{" "}
@@ -637,10 +648,20 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
             <h2>Overview</h2>
             <small>{a.genres.join(" · ")}</small>
             <p>{a.synopsis || "Read the full synopsis on MyAnimeList."}</p>
-            <details id="episodes" open={!!s.episodePage || !!entry(a)}>
+            <details
+              id="episodes"
+              open={!!s.episodePage || !!entry(a) || !!episodeState}
+            >
               <summary>Episodes</summary>
-              {episodeNotice && <p>{episodeNotice}</p>}
-              {!rows.length && <p>No episode details are available yet.</p>}
+              {episodeNotice && (
+                <p role="status">
+                  Episode list · {episodeNotice}{" "}
+                  <a href={listUrl(page)}>Retry episodes</a>
+                </p>
+              )}
+              {!rows.length && !episodeNotice && (
+                <p>No episode details are available yet.</p>
+              )}
               {(page > 1 || hasNext) && (
                 <div
                   className="line pagination"
@@ -1232,18 +1253,20 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
                 )}
               </Filters>
             </div>
-            {!results.length && (
+            {data?.state && (
+              <div className="panel" role="status">
+                <p>{data.notice}</p>
+                <a className="primary" href={href(page)}>
+                  Try again
+                </a>
+              </div>
+            )}
+            {!results.length && data?.state !== "unavailable" && (
               <p>
-                {data?.notice?.includes("unavailable") ? (
-                  <a href={href(page)}>Try again</a>
-                ) : (
-                  <>
-                    {hasNext || page > 1
-                      ? "No matching shows on this page."
-                      : "No matching shows."}{" "}
-                    <a href={href(1, true)}>Clear filters</a>
-                  </>
-                )}
+                {hasNext || page > 1
+                  ? "No matching shows on this page."
+                  : "No matching shows."}{" "}
+                <a href={href(1, true)}>Clear filters</a>
               </p>
             )}
             {top ? (
@@ -1298,7 +1321,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
               </div>
             )}
             <p>
-              {data?.notice || data?.source} ·{" "}
+              {data?.state ? data.source : data?.notice || data?.source} ·{" "}
               <a href="https://myanimelist.net">MyAnimeList ↗</a>
             </p>
           </>

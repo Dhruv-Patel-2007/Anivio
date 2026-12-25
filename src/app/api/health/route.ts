@@ -1,15 +1,25 @@
 import { q } from "@/lib/db";
 import { redis } from "@/modules/metadata";
 export async function GET() {
+  const database = await q("select 1 from visible_posts limit 1").then(
+    () => true,
+    () => false,
+  );
+  const options = { headers: { "Cache-Control": "no-store" } };
   try {
-    await q("select 1 from visible_posts limit 1");
     const paused = await redis?.get("tenrai:pause");
-    return Response.json({
-      database: true,
-      metadata: paused ? "paused" : "available for requests",
-      redis: (await redis?.ping()) || "unconfigured",
-    });
+    return Response.json(
+      {
+        database,
+        metadata: paused ? "paused" : "not probed",
+        redis: (await redis?.ping()) || "unconfigured",
+      },
+      { ...options, status: database ? 200 : 503 },
+    );
   } catch {
-    return new Response(null, { status: 503 });
+    return Response.json(
+      { database, redis: "unavailable", metadata: "not probed" },
+      { ...options, status: 503 },
+    );
   }
 }

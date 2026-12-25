@@ -14,9 +14,13 @@ export async function GET(req: Request) {
         .digest("hex");
     if (!(await allow(key, 30, 60))) return new Response(null, { status: 429 });
   }
-  return Response.json(
-    (
-      await catalog("search/" + encodeURIComponent(query.toLowerCase()))
-    ).items.slice(0, 8),
+  const result = await catalog(
+    "search/" + encodeURIComponent(query.toLowerCase()),
   );
+  if (result.state === "unavailable")
+    return Response.json([], {
+      status: 503,
+      headers: { "Cache-Control": "no-store" },
+    });
+  return Response.json(result.items.slice(0, 8));
 }
