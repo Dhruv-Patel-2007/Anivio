@@ -542,6 +542,8 @@ export interface MetadataProvider {
 
 ## 7. Caching & Revalidation Matrix
 
+An initial Redis read error skips further Redis work for that key. Serve a fresh PostgreSQL snapshot, a dated stale snapshot or an explicit unavailable state. Legacy episode rows use the oldest fetch time on that page. An unavailable anime search returns HTTP 503 and an empty array for autocomplete compatibility. A successful search with no matches returns HTTP 200.
+
 Catalogue keys encode the collection, optional page number and normalized genre, status and order parameters. Default season keys stay compatible with the daily job. Search text occupies one encoded path segment. Top Anime uses `/anime?order_by=rank&sort=asc` because Tenrai's top endpoint can return tied scores out of rank order. Keep the provider's order and rank field. Use `last_visible_page`, then `has_next_page`, then the raw row count before SFW exclusions to determine navigation.
 
 | Data Layer | Cache Strategy | Duration | Invalidation Mechanism |

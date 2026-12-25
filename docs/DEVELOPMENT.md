@@ -11,6 +11,14 @@ Google and Discord sign-in, onboarding and watchlist persistence were verified l
 
 The credential-free regression run passed strict TypeScript, 12 Vitest tests and 6 Chrome tests, including axe checks. Two tabs submitted the same reply and one survived reload. Identical text under a different parent was accepted. A live profile returned 200. Unauthorized watchlists, deleted profiles and deleted watchlists returned 404. The production-mode build passed and the shared JavaScript estimate was 143,846 bytes gzip. Browser tests used PGlite. Repeat concurrent submissions on disposable PostgreSQL before release.
 
+## M3.7 outage and recovery verification
+
+An isolated Chrome preview used read-only development queries, simulated snapshot ages and missing keys, scoped Redis probes and a loopback Tenrai proxy. Shared services stayed up. The proxy returned HTTP 503 before switching to public provider reads. The preview suppressed snapshot and episode writes.
+
+Verified three attempts on a failed season request, dated catalogue and episode pages, fresh second-page navigation without an outbound page-two request, unavailable screens, preserved filters on retry, and recovery on the next render. During simulated Redis failure the health endpoint returned 503 and no new metadata requests reached the provider. Older episode rows remained readable, while an unsaved episode showed the retry screen. Health, episode and show requests recovered without restarting the preview.
+
+Strict TypeScript and 38 Vitest tests passed. All eight standard Chrome tests passed in a separate credential-free PGlite preview. The development Redis probe key count returned to zero.
+
 ## M3.6 show and episode verification
 
 Strict TypeScript, 33 Vitest tests and all eight isolated Chrome tests passed. A separate signed-out development catalogue test confirmed filter submission after hydration.
@@ -38,7 +46,7 @@ The roadmap below tracks release gates, not completed milestones. Allow 22–26 
 | M0 | Tenrai sample, ID matching and outage tests | Live quota and artwork review |
 | M1 | Next.js, Ice UI, CI definition and migrations | Preview deployment |
 | M2 | Google and Discord with separate local users, private lists, session cleanup and deletion | Hosted callbacks and external provider revocation |
-| M3 | Discovery, search, snapshots, global ranks, filters, deep pagination and episode tracking | Browser outage recovery and performance |
+| M3 | Discovery, search, snapshots, global ranks, filters, deep pagination, episode tracking and outage recovery | Performance and accessibility |
 | M4 | Communities, validated Tiptap documents, session drafts and R2 handlers | Live R2 validation and cleanup verification |
 | M5 | Comment tree, votes and ranking | Load and conversation order tests on hosted PostgreSQL |
 | M6 | Tracking, desktop previews and episode discussions | Remote tag and progress edge cases |
