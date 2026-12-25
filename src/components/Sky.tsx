@@ -136,26 +136,38 @@ export default function Sky() {
     g.uniform3f(u("uAccent"), 0.55, 0.78, 1);
     const time = u("uTime"),
       res = u("uRes");
-    let timer = 0;
+    let timer = 0,
+      visible = false;
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     function draw() {
       clearTimeout(timer);
-      if (c.getBoundingClientRect().bottom > 0 && !document.hidden) {
-        c.width = Math.min(1200, c.clientWidth);
-        c.height = c.clientHeight;
+      if (!visible || document.hidden) return;
+      const width = Math.min(1200, c.clientWidth),
+        height = c.clientHeight;
+      if (c.width !== width || c.height !== height) {
+        c.width = width;
+        c.height = height;
         g!.viewport(0, 0, c.width, c.height);
         g!.uniform2f(res, c.width, c.height);
-        g!.uniform1f(time, motion.matches ? 2 : performance.now() / 1500);
-        g!.drawArrays(g!.TRIANGLES, 0, 3);
       }
+      g!.uniform1f(time, motion.matches ? 2 : performance.now() / 1500);
+      g!.drawArrays(g!.TRIANGLES, 0, 3);
       if (!motion.matches) timer = window.setTimeout(draw, 65);
     }
-    draw();
-    window.addEventListener("resize", draw);
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      draw();
+    });
+    observer.observe(c);
+    const resize = new ResizeObserver(draw);
+    resize.observe(c);
+    document.addEventListener("visibilitychange", draw);
     motion.addEventListener("change", draw);
     return () => {
       clearTimeout(timer);
-      window.removeEventListener("resize", draw);
+      observer.disconnect();
+      resize.disconnect();
+      document.removeEventListener("visibilitychange", draw);
       motion.removeEventListener("change", draw);
       g.deleteBuffer(buffer);
       g.deleteProgram(p);

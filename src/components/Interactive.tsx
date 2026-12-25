@@ -1,6 +1,6 @@
 "use client";
 import { createPortal, useFormStatus } from "react-dom";
-import { useRef, useState, useEffect } from "react";
+import { useId, useRef, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Bookmark, Check, Search, ArrowRight, Plus, X } from "lucide-react";
 import { save, reveal } from "@/modules/actions";
@@ -17,13 +17,15 @@ export function ReplyButton() {
 }
 
 export function SearchBox({ hero = false }: { hero?: boolean }) {
+  const listId = useId();
+  const [open, setOpen] = useState(false);
   const [text, set] = useState(""),
     [items, list] = useState<Show[]>([]),
     [selected, pick] = useState(-1);
   useEffect(() => {
     list([]);
     pick(-1);
-    if (!text.trim()) return;
+    if (!open || !text.trim()) return;
     const c = new AbortController(),
       timer = setTimeout(
         () =>
@@ -31,24 +33,35 @@ export function SearchBox({ hero = false }: { hero?: boolean }) {
             signal: c.signal,
           })
             .then((r) => r.json())
-            .then(list)
-            .catch(() => list([])),
+            .then((results) => {
+              if (!c.signal.aborted) list(results);
+            })
+            .catch(() => {
+              if (!c.signal.aborted) list([]);
+            }),
         300,
       );
     return () => {
       clearTimeout(timer);
       c.abort();
     };
-  }, [text]);
+  }, [text, open]);
+  useEffect(() => {
+    if (selected >= 0)
+      document
+        .getElementById(listId + "-" + selected)
+        ?.scrollIntoView({ block: "nearest" });
+  }, [selected, listId]);
+  const expanded = open && items.length > 0;
   return (
     <form
       className={hero ? "search big" : "search"}
       action="/search"
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) list([]);
+        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
       }}
       onSubmit={(e) => {
-        if (items[selected]) {
+        if (expanded && items[selected]) {
           e.preventDefault();
           location.href = "/anime/" + items[selected].id;
         }
@@ -58,34 +71,55 @@ export function SearchBox({ hero = false }: { hero?: boolean }) {
       <input
         name="q"
         aria-label="Search"
+        role="combobox"
+        aria-expanded={expanded}
+        aria-autocomplete="list"
+        aria-controls={expanded ? listId : undefined}
+        aria-activedescendant={
+          expanded && selected >= 0 ? listId + "-" + selected : undefined
+        }
         autoComplete="off"
         placeholder={hero ? "Search anime and posts…" : "Search anime…"}
         value={text}
-        onChange={(e) => set(e.target.value)}
+        onFocus={() => setOpen(true)}
+        onChange={(e) => {
+          setOpen(true);
+          set(e.target.value);
+        }}
         onKeyDown={(e) => {
-          if (e.key === "Escape") list([]);
+          if (e.key === "Escape") setOpen(false);
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
-            pick(
-              Math.max(
-                -1,
-                Math.min(
-                  items.length - 1,
-                  selected + (e.key === "ArrowDown" ? 1 : -1),
-                ),
-              ),
-            );
+            setOpen(true);
+            if (items.length)
+              pick(
+                e.key === "ArrowDown"
+                  ? (selected + 1) % items.length
+                  : selected <= 0
+                    ? items.length - 1
+                    : selected - 1,
+              );
           }
         }}
       />
       <button aria-label="Search">
         <ArrowRight />
       </button>
-      {items.length > 0 && (
-        <div className="results">
+      {expanded && (
+        <div
+          className="results"
+          id={listId}
+          role="listbox"
+          aria-label="Anime suggestions"
+        >
           {items.map((s, i) => (
             <a
               key={s.id}
+              id={listId + "-" + i}
+              role="option"
+              aria-selected={selected === i}
+              tabIndex={-1}
+              onMouseDown={(e) => e.preventDefault()}
               className={i === selected ? "active" : ""}
               href={"/anime/" + s.id}
             >
@@ -103,7 +137,7 @@ export function Watch({
   entry,
   compact = false,
 }: {
-  show: Show;
+  show: Pick<Show, "id" | "title" | "episodes">;
   entry?: Row;
   compact?: boolean;
 }) {
@@ -353,9 +387,11 @@ export function Filters({ children }: { children: React.ReactNode }) {
 export function Poster({
   show,
   width,
+  priority = false,
 }: {
   show: Pick<Show, "image" | "title">;
   width?: number;
+  priority?: boolean;
 }) {
   const [broken, set] = useState("");
   const image = useRef<HTMLImageElement>(null);
@@ -370,8 +406,9 @@ export function Poster({
     <span
       className="cover missing-art"
       style={size}
-      role="img"
-      aria-label={"Artwork unavailable for " + show.title}
+      role={width ? undefined : "img"}
+      aria-hidden={width ? true : undefined}
+      aria-label={width ? undefined : "Artwork unavailable for " + show.title}
     >
       {width ? show.title.slice(0, 1) : show.title}
     </span>
@@ -379,6 +416,11 @@ export function Poster({
     <img
       ref={image}
       className="cover"
+      loading={priority ? "eager" : "lazy"}
+      fetchPriority={priority ? "high" : "auto"}
+      decoding="async"
+      width={width ?? 300}
+      height={Math.round((width ?? 300) * 1.5)}
       style={size}
       src={show.image}
       alt=""

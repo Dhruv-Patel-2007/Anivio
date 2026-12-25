@@ -118,28 +118,39 @@ async function PageContent({ params, searchParams }: Params) {
     redirect("/auth/onboarding?back=" + encodeURIComponent(url));
   if (section === "watchlist") redirect(list);
   const back = /^\/(?![\/\\])[^\\\s]*$/.test(s.back) ? s.back : "/";
-  const unread = uid
-    ? (
-        await q(
+  const needsCommunities =
+    uid ||
+    ["communities", "feed", "c"].includes(section) ||
+    (section === "search" && s.tab === "Communities");
+  const [counts, watch, communities] = await Promise.all([
+    uid
+      ? q(
           "select count(*)::int n from notifications n join visible_posts p on p.id=n.post_id where n.recipient=$1 and not seen",
           uid,
         )
-      )[0].n
-    : 0;
-  const watch = uid
-    ? await q("select * from watchlists where user_id=$1", uid)
-    : [];
-  const entry = (a: Show) => watch.find((w) => w.mal_id === a.id);
+      : [],
+    uid
+      ? q(
+          "select mal_id,status,episodes_watched,score from watchlists where user_id=$1",
+          uid,
+        )
+      : [],
+    needsCommunities
+      ? q(
+          "select c.*,m.role from communities c left join community_members m on m.community_id=c.id and m.user_id=$1 order by member_count desc,name",
+          uid || null,
+        )
+      : [],
+  ]);
+  const unread = counts[0]?.n ?? 0;
+  const byId = new Map(watch.map((w) => [w.mal_id, w]));
+  const entry = (a: Show) => byId.get(a.id);
   const nav = [
     ["/", "Discover", Compass],
     ["/feed", "Feed", MessagesSquare],
     ["/communities", "Communities", Users],
     ["/top", "Top Anime", Star],
   ] as const;
-  const communities = await q(
-    "select c.*,m.role from communities c left join community_members m on m.community_id=c.id and m.user_id=$1 order by member_count desc,name",
-    uid || null,
-  );
   const mod = (c?: Row) =>
     me?.role === "admin" || ["moderator", "owner"].includes(c?.role ?? "");
   const hidden = (op: string, id = "", kind = "post") => (
@@ -160,11 +171,13 @@ async function PageContent({ params, searchParams }: Params) {
       <button>{label}</button>
     </form>
   );
-  const card = (a: Show) => (
+  const artwork = ({ title, image }: Show) => ({ title, image });
+  const tracking = ({ id, title, episodes }: Show) => ({ id, title, episodes });
+  const card = (a: Show, index: number) => (
     <article key={a.id}>
       <a href={"/anime/" + a.id}>
         <div className="art">
-          <Poster show={a} />
+          <Poster show={artwork(a)} priority={index < 2} />
           <span className="score">
             <Star size={14} fill="currentColor" />
             {a.score?.toFixed(2) || "—"}
@@ -175,7 +188,7 @@ async function PageContent({ params, searchParams }: Params) {
       <small>
         {a.format || "Anime"} · {a.episodes || "TBA"} ep · {a.genres[0]}
       </small>
-      <Watch show={a} entry={entry(a)} compact />
+      <Watch show={tracking(a)} entry={entry(a)} compact />
     </article>
   );
   const options = (items: string[]) =>
@@ -258,10 +271,11 @@ async function PageContent({ params, searchParams }: Params) {
           No discussions yet. <a href="/communities">Explore communities →</a>
         </p>
       );
-    const shows = [...(await catalog("season/now")).items];
-    const missing = Array.from(
+    const ids = Array.from(
       new Set(rows.flatMap((p) => (p.is_spoiler ? [] : p.tags || []))),
-    ).filter((id) => !shows.some((a) => a.id === id));
+    );
+    const shows = ids.length ? [...(await catalog("season/now")).items] : [];
+    const missing = ids.filter((id) => !shows.some((a) => a.id === id));
     if (missing.length) {
       const snapshots = await q(
         "select distinct on (obj->>'id') obj from provider_snapshots,jsonb_array_elements(payload->'items') obj where obj->>'id' in (select jsonb_array_elements_text($1::jsonb)) order by obj->>'id',fetched_at desc",
@@ -318,6 +332,8 @@ async function PageContent({ params, searchParams }: Params) {
           )}
           {p.media?.map((m: Row) => (
             <img
+              loading="lazy"
+              decoding="async"
               style={{ maxWidth: "100%", height: "auto" }}
               key={m.id}
               width={m.width}
@@ -453,6 +469,14 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
         )}
       </div>
     );
+  }
+  async function Discussions({ showId }: { showId?: number }) {
+    return showId
+      ? posts(
+          "id in (select post_id from post_tags where entity_id=$1) or linked_mal_id=$1",
+          [showId],
+        )
+      : posts("true", [], 2);
   }
   async function render() {
     if (section === "auth") {
@@ -600,7 +624,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
                 </a>
               )}
             </div>
-            <Watch show={a} entry={entry(a)} />
+            <Watch show={tracking(a)} entry={entry(a)} />
             {t ? (
               await thread(t.post_id)
             ) : (
@@ -616,7 +640,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
       return (
         <div className="detail">
           <aside>
-            <Poster show={a} />
+            <Poster show={artwork(a)} priority />
             <p>
               {[a.studio, [a.season, a.year].filter(Boolean).join(" ")]
                 .filter(Boolean)
@@ -640,7 +664,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
                 ? total + " episode" + (total === 1 ? "" : "s")
                 : "Episode total unknown"}
             </p>
-            <Watch show={a} entry={entry(a)} />{" "}
+            <Watch show={tracking(a)} entry={entry(a)} />{" "}
             {entry(a)?.score && (
               <small>My rating · {entry(a)?.score}/10 </small>
             )}
@@ -692,10 +716,9 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
               ))}
             </details>
             <h2 id="discussion">Community discussions</h2>
-            {await posts(
-              "id in (select post_id from post_tags where entity_id=$1) or linked_mal_id=$1",
-              [a.id],
-            )}
+            <Suspense fallback={<p role="status">Loading discussions…</p>}>
+              <Discussions showId={a.id} />
+            </Suspense>
           </div>
         </div>
       );
@@ -910,16 +933,20 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
                 .filter((a) =>
                   a?.title.toLowerCase().includes((s.q || "").toLowerCase()),
                 )
-                .map((a) =>
+                .map((a, index) =>
                   activeView === "grid" ? (
-                    card(a)
+                    card(a, index)
                   ) : (
                     <div className="row" key={a.id}>
-                      <Poster show={a} width={56} />
+                      <Poster
+                        show={artwork(a)}
+                        priority={index < 2}
+                        width={56}
+                      />
                       <a href={"/anime/" + a.id}>
                         {a.title} · {entry(a)?.score || "—"}/10
                       </a>
-                      <Watch show={a} entry={entry(a)} />
+                      <Watch show={tracking(a)} entry={entry(a)} />
                     </div>
                   ),
                 )}
@@ -1270,14 +1297,14 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
               </p>
             )}
             {top ? (
-              results.map((a) => (
+              results.map((a, index) => (
                 <div key={a.id} className="row">
                   <span>{a.rank ? "#" + a.rank : "Unranked"}</span>
-                  <Poster show={a} width={56} />
+                  <Poster show={artwork(a)} priority={index < 2} width={56} />
                   <a href={"/anime/" + a.id}>
                     {a.title} · ★ {a.score ?? "—"}
                   </a>
-                  <Watch show={a} entry={entry(a)} />
+                  <Watch show={tracking(a)} entry={entry(a)} />
                 </div>
               ))
             ) : (
@@ -1289,7 +1316,11 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
                       <h2>Trending discussions</h2>
                       <a href="/feed">View all →</a>
                     </div>
-                    {await posts("true", [], 2)}
+                    <Suspense
+                      fallback={<p role="status">Loading discussions…</p>}
+                    >
+                      <Discussions />
+                    </Suspense>
                   </div>
                 )}
               </div>
@@ -1341,6 +1372,9 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
   }
   return (
     <>
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
       <header>
         <div>
           <a className="brand" href="/">
@@ -1349,9 +1383,10 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
             </svg>
             Anivio
           </a>
-          <nav>
+          <nav aria-label="Primary">
             {nav.map(([href, label]) => (
               <a
+                aria-current={url === href ? "page" : undefined}
                 className={url === href ? "active" : ""}
                 key={href}
                 href={href}
@@ -1398,7 +1433,9 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
           </div>
         </div>
       </header>
-      <main>{await render()}</main>
+      <main id="main-content" tabIndex={-1}>
+        {await render()}
+      </main>
       <footer>
         <a href="https://tenrai.org">Data via Tenrai</a>
         <a href="https://myanimelist.net">MyAnimeList</a>
@@ -1409,7 +1446,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
         ))}
         <a href="/season">Season archive</a>
       </footer>
-      <nav className="bottom">
+      <nav className="bottom" aria-label="Mobile">
         {(
           [
             ...nav.slice(0, 3),
@@ -1417,7 +1454,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
             [profile, "Profile", User],
           ] as const
         ).map(([h, l, I]) => (
-          <a href={h} key={l}>
+          <a href={h} key={l} aria-current={url === h ? "page" : undefined}>
             <I />
             {l}
           </a>
