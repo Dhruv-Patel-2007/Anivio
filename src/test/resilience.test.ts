@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 const { query, allow } = vi.hoisted(() => ({ query: vi.fn(), allow: vi.fn() }));
 vi.mock("@/lib/db", () => ({ demo: false, q: query }));
-vi.mock("@/lib/limits", () => ({ allow, redis: null }));
+vi.mock("@/lib/limits", () => ({
+  allowProvider: allow,
+  pauseProvider: vi.fn(),
+  redis: null,
+}));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }));
 import { catalog, episodes } from "../modules/metadata";
 beforeEach(() => {
@@ -93,4 +97,13 @@ test("episodes keeps existing cache on partial refresh failure", async () => {
   const rows = await episodes(21);
   expect(rows).toEqual(stale);
   expect(query).toHaveBeenCalledTimes(1);
+});
+
+test("concurrent episode readers share a refresh and release it on failure", async () => {
+  query.mockResolvedValue([]);
+  vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 403 }));
+  await Promise.all([episodes(21), episodes(21), episodes(21)]);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await episodes(21);
+  expect(fetch).toHaveBeenCalledTimes(2);
 });

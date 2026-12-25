@@ -1,6 +1,6 @@
 import sample from "./sample.json";
 import { q, demo } from "@/lib/db";
-import { allow, redis } from "@/lib/limits";
+import { allowProvider, pauseProvider, redis } from "@/lib/limits";
 export { redis };
 import { safeTitle, cachedResult } from "./policy";
 import { unstable_cache } from "next/cache";
@@ -46,19 +46,14 @@ const normalize = (x: any): Show => ({
 });
 async function request(url: string) {
   for (let attempt = 0; attempt < 3; attempt++) {
+    if (!(await allowProvider())) throw Error("Provider throttled");
     try {
-      if (!(await allow("outbound", 2, 1))) throw Error("Provider throttled");
       const res = await fetch(url, {
         signal: AbortSignal.timeout(5000),
         cache: "no-store",
       });
       if (res.status === 429) {
-        const after = res.headers.get("retry-after") || "60";
-        const seconds =
-          Number(after) ||
-          Math.max(1, Math.ceil((Date.parse(after) - Date.now()) / 1000)) ||
-          60;
-        await redis?.set("tenrai:pause", 1, { ex: seconds });
+        await pauseProvider(res.headers.get("retry-after"));
         return res;
       }
       if (res.status < 500) return res;
@@ -71,7 +66,15 @@ async function request(url: string) {
   throw Error("Metadata unavailable");
 }
 const MAX_EPISODE_PAGES = 20;
-export async function episodes(id: number) {
+const episodeReads = new Map<number, ReturnType<typeof loadEpisodes>>();
+export function episodes(id: number) {
+  const active = episodeReads.get(id);
+  if (active) return active;
+  const read = loadEpisodes(id).finally(() => episodeReads.delete(id));
+  episodeReads.set(id, read);
+  return read;
+}
+async function loadEpisodes(id: number) {
   if (!Number.isSafeInteger(id) || id <= 0) return [];
   const existing = await q(
     "select * from episodes where mal_id=$1 order by episode_number",
@@ -84,7 +87,6 @@ export async function episodes(id: number) {
   )
     return existing;
   try {
-    if (await redis?.get("tenrai:pause")) return existing;
     const base = process.env.TENRAI_BASE_URL || "https://api.tenrai.org/v1";
     const collected = new Map<number, any>();
     let complete = true;
@@ -137,15 +139,22 @@ async function upstream(key: string) {
     (path.includes("?") ? "&" : "?") +
     "sfw=true&page=" +
     page;
-  if (await redis?.get("tenrai:pause").catch(() => true)) throw Error();
   const res = await request(url);
   if (res.status === 404) {
-    await redis?.set(key, { source: "Tenrai", items: [] }, { ex: 600 });
+    await redis
+      ?.set(key, { source: "Tenrai", items: [] }, { ex: 600 })
+      .catch(() => null);
     return { source: "Tenrai", items: [], missing: true };
   }
   if (!res.ok) throw Error();
   const payload = await res.json();
   const data = payload.data;
+  if (
+    kind === "show"
+      ? data?.mal_id !== Number(val) || !data.title || !data.rating
+      : !Array.isArray(data)
+  )
+    throw Error("Invalid provider response");
   const hasNext =
     typeof payload.pagination?.has_next_page === "boolean"
       ? payload.pagination.has_next_page
@@ -159,31 +168,50 @@ async function upstream(key: string) {
     ...(hasNext !== undefined ? { hasNext } : {}),
   };
 }
+function lifetime(key: string, result: Result) {
+  if (!key.startsWith("search/")) return 86400;
+  return result.items.length ? 3600 : 300;
+}
+const unlock = `if redis.call("GET", KEYS[1]) == ARGV[1] then
+  return redis.call("DEL", KEYS[1])
+end return 0`;
+
 async function load(key: string): Promise<Result> {
   const [kind, val] = key.split("/");
-  const ttl = kind === "search" ? 3600 : 86400;
   const cached = await redis?.get<Result>(key).catch(() => null);
   if (cached) return cached;
   const [old] = await q(
     "select * from provider_snapshots where cache_key=$1",
     key,
   );
-  if (old && Date.now() - Number(new Date(old.fetched_at)) < ttl * 1000)
-    return old.payload;
+  if (old) {
+    const age = Math.max(0, Date.now() - new Date(old.fetched_at).getTime());
+    const remaining = lifetime(key, old.payload) * 1000 - age;
+    if (remaining > 0) {
+      await redis
+        ?.set(key, old.payload, { px: remaining, nx: true })
+        .catch(() => null);
+      return old.payload;
+    }
+  }
   if (!demo || process.env.LIVE_METADATA === "true") {
+    const lock = "fetch:" + key;
+    const owner = crypto.randomUUID();
+    let acquired = false;
     try {
-      const lock = "fetch:" + key;
-      if (
-        redis &&
-        !(await redis.set(lock, 1, { nx: true, ex: 20 }).catch(() => false))
-      ) {
-        if (old) return cachedResult(old.payload, old.fetched_at);
-        for (let i = 0; i < 8; i++) {
-          await new Promise((r) => setTimeout(r, 250));
+      if (redis) {
+        // A failed Redis command is not a competing reader. Fail closed.
+        acquired = !!(await redis.set(lock, owner, { nx: true, ex: 40 }));
+        if (!acquired && old) return cachedResult(old.payload, old.fetched_at);
+        // A previous owner may have filled the cache during our SQL read.
+        for (const delay of acquired
+          ? [0]
+          : [150, 300, 600, 1200, 1500, 1500]) {
+          if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
           const hit = await redis.get<Result>(key);
           if (hit) return hit;
         }
-        throw Error("Busy");
+        if (!acquired) throw Error("Busy");
       }
       const result = await upstream(key);
       if (result.missing) return result;
@@ -193,10 +221,15 @@ async function load(key: string): Promise<Result> {
         result.source,
         JSON.stringify(result),
       );
-      await redis?.set(key, result, { ex: ttl }).catch(() => null);
+      await redis
+        ?.set(key, result, { ex: lifetime(key, result) })
+        .catch(() => null);
       return result;
     } catch {
       if (old) return cachedResult(old.payload, old.fetched_at);
+    } finally {
+      if (acquired)
+        await redis?.eval(unlock, [lock], [owner]).catch(() => null);
     }
   }
   if (!demo)
@@ -249,13 +282,33 @@ export function seasonOptions(): string[] {
   const years = Array.from({ length: 12 }, (_, i) => currentYear + 1 - i);
   return years.flatMap((y) => SEASON_ORDER.map((t) => `${y}-${t}`));
 }
+// Keep transient outages out of the framework's five-minute success cache.
+class Unavailable extends Error {
+  constructor(readonly result: Result) {
+    super("Metadata unavailable");
+  }
+}
 export function catalog(key: string) {
   if (!pending.has(key))
     pending.set(
       key,
-      unstable_cache(() => load(key), [demo ? "preview" : "live", key], {
-        revalidate: 300,
-      })().finally(() => pending.delete(key)),
+      unstable_cache(
+        async () => {
+          const result = await load(key);
+          if (result.notice && !result.items.length && !demo)
+            throw new Unavailable(result);
+          return result;
+        },
+        [demo ? "preview" : "live", "m34", key],
+        {
+          revalidate: 300,
+        },
+      )()
+        .catch((error: unknown) => {
+          if (error instanceof Unavailable) return error.result;
+          throw error;
+        })
+        .finally(() => pending.delete(key)),
     );
   return pending.get(key)!;
 }
