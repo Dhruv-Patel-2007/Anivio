@@ -1,12 +1,14 @@
 # Anivio | Team handover and implementation context
 
-**M3.8 handover · Three-person project**
+**M4.2 handover · Three-person project**
 
 Anivio helps people discover seasonal anime, track what they watch and find recommendations inside conversations. A reader can open a show mentioned in a post, save it without leaving the discussion, then join a thread for an episode. This is the main flow to demonstrate and protect when changing the app.
 
 **Current state** — Local Google and Discord authentication passed with separate accounts on the recreated development database. The [M2 test record](docs/DEVELOPMENT.md#m2-verification-and-regression-checks) covers the reply and 404 fixes. Hosted staging, recovery and launch remain open.
 
 ## Project progress at a glance
+
+M3 merged through PR #4. M4 uses a separate development project. The M4 database passed migration, seed and Google membership checks. See the [M4 verification record](docs/DEVELOPMENT.md#m4-community-verification). Next, test joins, leaves and role permissions across accounts.
 
 The [M3.7 verification record](docs/DEVELOPMENT.md#m37-outage-and-recovery-verification) covers simulated Tenrai and Redis failures. The [M3.8 audit](docs/DEVELOPMENT.md#m38-performance-accessibility-and-layout) covers poster loading, keyboard navigation, responsive layouts and remaining release checks.
 
@@ -317,7 +319,7 @@ Preserve the M0–M9 order for release decisions. Each row separates existing wo
 | M0 · Provider preparation | Sample data, MAL validation and outage tests | Confirm live coverage, permissions, quotas and artwork rights. Decide whether another provider is required. |
 | M1 · Foundation | Next.js, Ice shell, grid, SQL migrations and CI definition | Verify clean builds, responsive screens and preview deployment. |
 | M2 · Identity | Local Google and Discord sessions, profile settings, private lists and deletion verified | Validate both callbacks and external provider revocation in staging. |
-| M3 · Discovery | Seasons, global ranks, filters, snapshots, episode pages, watchlist progress, outage recovery and local accessibility and layout audit | M3.9 branch review and CI. Verify mobile 4G performance and manual accessibility before release. |
+| M3 · Discovery | Seasons, global ranks, filters, snapshots, episode pages, watchlist progress, outage recovery and local accessibility and layout audit | Verify mobile 4G performance and manual accessibility before release. |
 | M4 · Publishing | Communities, editor, drafts, mentions, media handlers | Verify signed uploads end to end, rejected files, orphan cleanup and cross-user isolation. |
 | M5 · Discussion | Thread paths, voting, ranking, spoiler reveal and branch navigation | Verify order, concurrent writes and hosted latency under load. |
 | M6 · Tracking | Private lists, previews, tagged posts and episode reuse | Test mobile preview accessibility, remote titles, unknown episode totals and concurrent thread creation. |

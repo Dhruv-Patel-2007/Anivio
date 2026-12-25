@@ -5,6 +5,14 @@
 
 ## Ice implementation notes
 
+## M4 community verification
+
+M4.1 used an empty dev-m4 database in a separate Neon development project. All three migrations, eight communities, eight owner rows and 30 tagged posts persisted after reconnecting. A read-only check after Google sign-in confirmed one active session, one Anime membership and a stored member count matching the two membership rows.
+
+M4.2 keeps the real account age unchanged. Use disposable PGlite accounts for creation. The database regression covers a new account, the 72-hour boundary, duplicate slugs, owner assignment, the third creation attempt and the rolling seven-day cutoff. M4.3 covers membership idempotency and role permissions.
+
+Strict TypeScript and all 39 Vitest tests passed. Both targeted Chrome journeys passed in the credential-free preview, including duplicate-slug correction with retained fields, posting, replies, tag preview and owner moderation.
+
 ## M2 verification and regression checks
 
 Google and Discord sign-in, onboarding and watchlist persistence were verified locally on an isolated Neon branch. Each provider had a different owner, one active session and one saved title. Earlier tests covered logout, expiry, cleanup and account anonymization before that branch was recreated. Hosted OAuth callbacks and external provider revocation still need verification.
@@ -58,7 +66,7 @@ The roadmap below tracks release gates, not completed milestones. Allow 22–26 
 | M0 | Tenrai sample, ID matching and outage tests | Live quota and artwork review |
 | M1 | Next.js, Ice UI, CI definition and migrations | Preview deployment |
 | M2 | Google and Discord with separate local users, private lists, session cleanup and deletion | Hosted callbacks and external provider revocation |
-| M3 | Discovery, search, snapshots, global ranks, filters, deep pagination, episode tracking, outage recovery and local layout audit | M3.9 branch review and CI. Staging performance and manual accessibility remain release gates. |
+| M3 | Discovery, search, snapshots, global ranks, filters, deep pagination, episode tracking, outage recovery and local layout audit merged through PR #4 | Staging performance and manual accessibility remain release gates. |
 | M4 | Communities, validated Tiptap documents, session drafts and R2 handlers | Live R2 validation and cleanup verification |
 | M5 | Comment tree, votes and ranking | Load and conversation order tests on hosted PostgreSQL |
 | M6 | Tracking, desktop previews and episode discussions | Remote tag and progress edge cases |
