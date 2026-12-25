@@ -4,12 +4,47 @@ import { ltree } from "@electric-sql/pglite/contrib/ltree";
 import { citext } from "@electric-sql/pglite/contrib/citext";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { migrations, seed } from "../../scripts/seed.mjs";
+import { insertCommunity } from "@/modules/community";
 test("seed, ranking, depth cap and duplicate vote constraint", async () => {
   const db = new PGlite({ extensions: { ltree, citext, pg_trgm } });
   try {
     for (const [, sql] of migrations()) await db.exec(sql);
     await db.exec(seed());
     await db.exec(seed());
+    const [creator] = (
+      await db.query<{ id: string }>(
+        "insert into users(username) values('Creator') returning id",
+      )
+    ).rows;
+    const create = (slug: string) =>
+      db.transaction((tx) =>
+        insertCommunity(
+          async (statement, ...args) =>
+            (await tx.query<Record<string, unknown>>(statement, args)).rows,
+          creator.id,
+          { slug, title: "Club", body: "Testing" },
+        ),
+      );
+    expect((await create("club-one"))?.message).toContain("72 hours");
+    await db.exec(
+      "update users set created_at=now()-interval '72 hours' where username='Creator'",
+    );
+    expect((await create("anime"))?.field).toBe("slug");
+    expect(await create("club-one")).toBeUndefined();
+    expect(await create("club-two")).toBeUndefined();
+    expect((await create("club-three"))?.message).toContain("seven days");
+    expect(
+      (
+        await db.query(
+          "select count(*)::int n from communities c join community_members m on m.community_id=c.id and m.user_id=c.created_by where c.created_by=$1 and m.role='owner' and c.member_count=1",
+          [creator.id],
+        )
+      ).rows,
+    ).toEqual([{ n: 2 }]);
+    await db.exec(
+      "update communities set created_at=now()-interval '168 hours' where slug='club-one'",
+    );
+    expect(await create("club-three")).toBeUndefined();
     expect(
       (await db.query("select count(*)::int n from visible_posts")).rows,
     ).toEqual([{ n: 30 }]);
