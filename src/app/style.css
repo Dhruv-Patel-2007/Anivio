@@ -331,6 +331,9 @@ input::placeholder {
   gap: 8px;
   flex-wrap: wrap;
 }
+.filters fieldset {
+  display: contents;
+}
 .filters select {
   font-size: 13px;
   padding: 8px;
@@ -373,6 +376,27 @@ article:hover {
   object-fit: cover;
   background: var(--surface-2);
   border-radius: 10px;
+}
+.missing-art {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  text-align: center;
+  color: var(--interactive);
+  background: var(--surface-2);
+}
+#episodes {
+  clear: both;
+  margin-block: 20px;
+}
+#episodes summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 44px;
+  color: var(--interactive);
+}
+#episodes .row {
+  min-height: 44px;
 }
 .save,
 .score {

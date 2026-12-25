@@ -1,4 +1,5 @@
-import { episodes } from "@/modules/metadata";
+import { positive, pageOf, MAX_INTEGER } from "@/modules/metadata/episodes";
+import { episodePage } from "@/modules/metadata";
 import { Suspense } from "react";
 import Loading from "@/components/Loading";
 import { cookies } from "next/headers";
@@ -50,7 +51,7 @@ type Params = {
 export async function generateMetadata({ params }: Params) {
   const path = (await params).path || [];
   const title =
-    path[0] === "anime"
+    path[0] === "anime" && positive(Number(path[1]))
       ? (await catalog("show/" + Number(path[1]))).items[0]?.title
       : path[0];
   const canonical = new URL(
@@ -80,8 +81,9 @@ const policies: Record<string, string> = {
     "Share only content you have permission to publish. Follow community rules. Moderators may remove material that breaks these rules.",
 };
 export default async function Page(props: Params) {
-  // Streaming the skeleton would commit HTTP 200 before profile access checks.
-  if ((await props.params).path?.[0] === "u") return PageContent(props);
+  // Resolve missing profiles, shows and episode numbers before committing HTTP 200.
+  if (["u", "anime"].includes((await props.params).path?.[0] ?? ""))
+    return PageContent(props);
   return (
     <Suspense fallback={<Loading />}>
       <PageContent {...props} />
@@ -496,6 +498,15 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
         </>
       );
     if (section === "anime") {
+      const inThread = sub === "episodes";
+      const n = Number(detail);
+      if (
+        !positive(Number(key)) ||
+        String(Number(key)) !== key ||
+        path.length !== (inThread ? 4 : 2) ||
+        (inThread && (!positive(n) || String(n) !== detail))
+      )
+        notFound();
       const { items, source, notice } = await catalog("show/" + Number(key)),
         a = items[0];
       if (!a && notice?.includes("unavailable"))
@@ -507,15 +518,51 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
           </>
         );
       if (!a || a.id !== Number(key)) notFound();
-      const episodeData = await episodes(a.id);
-      const episodeCount = Math.max(a.episodes || 0, episodeData.length, 1);
-      if (sub === "episodes") {
-        if (
-          !/^\d+$/.test(detail) ||
-          Number(detail) < 1 ||
-          Number(detail) > episodeCount
-        )
+      const total = positive(a.episodes) ? a.episodes : null;
+      if (inThread && total && n > total) notFound();
+      const requested = Number(s.episodePage);
+      const page = inThread
+        ? pageOf(n)
+        : positive(requested) && requested <= pageOf(MAX_INTEGER)
+          ? requested
+          : 1;
+      const base = "/anime/" + a.id;
+      const listUrl = (p: number) => base + "?episodePage=" + p + "#episodes";
+      const threadUrl = (i: number) => base + "/episodes/" + i;
+      if (!inThread && total && page > pageOf(total))
+        redirect(listUrl(pageOf(total)));
+      const {
+        rows,
+        lastPage,
+        hasNext,
+        notice: episodeNotice,
+      } = await episodePage(a, page);
+      if (!inThread && lastPage && page > lastPage) redirect(listUrl(lastPage));
+      if (inThread) {
+        const index = rows.findIndex((r) => r.episode_number === n);
+        if (index < 0) {
+          if (episodeNotice)
+            return (
+              <>
+                <h1>Episode data unavailable</h1>
+                <p>{episodeNotice}</p>
+                <a href={url}>Retry</a> · <a href={base}>Back to show</a>
+              </>
+            );
           notFound();
+        }
+        // Across an unknown-length page boundary the next recorded number
+        // may not be consecutive. Resolve just the adjacent page at the edge.
+        let previous: number | undefined = rows[index - 1]?.episode_number;
+        let next: number | undefined = rows[index + 1]?.episode_number;
+        if (!previous && page > 1)
+          previous = total
+            ? n - 1
+            : (await episodePage(a, page - 1)).rows.at(-1)?.episode_number;
+        if (!next && hasNext)
+          next = total
+            ? n + 1
+            : (await episodePage(a, page + 1)).rows[0]?.episode_number;
         const [t] = await q(
           "select post_id from episode_threads where mal_id=$1 and episode_number=$2",
           a.id,
@@ -526,6 +573,26 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
             <h1>
               {a.title} · Episode {detail}
             </h1>
+            {rows[index].title && <p>{rows[index].title}</p>}
+            {episodeNotice && <small>{episodeNotice}</small>}
+            <div
+              className="line pagination"
+              role="navigation"
+              aria-label="Episode navigation"
+            >
+              <a href={base}>Back to show</a>
+              {previous && (
+                <a rel="prev" href={threadUrl(previous)}>
+                  ← Previous episode
+                </a>
+              )}
+              <a href={listUrl(page)}>All episodes</a>
+              {next && (
+                <a rel="next" href={threadUrl(next)}>
+                  Next episode →
+                </a>
+              )}
+            </div>
             <Watch show={a} entry={entry(a)} />
             {t ? (
               await thread(t.post_id)
@@ -544,7 +611,9 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
           <aside>
             <Poster show={a} />
             <p>
-              {a.studio} · {a.season} {a.year}
+              {[a.studio, [a.season, a.year].filter(Boolean).join(" ")]
+                .filter(Boolean)
+                .join(" · ") || "Studio and season unavailable"}
             </p>
             <a href={"https://myanimelist.net/anime/" + a.id}>
               {source} / MyAnimeList ↗
@@ -553,21 +622,51 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
           <div>
             <h1>{a.title}</h1>
             {notice && <small>{notice}</small>}
-            <p>{a.original}</p>
+            {a.original && a.original !== a.title && <p>{a.original}</p>}
             <p>
-              ★ {a.score || "Unrated"} · {a.format} · {a.status} ·{" "}
-              {a.episodes || "TBA"} episodes
+              ★ {a.score ?? "Unrated"} · {a.format || "Anime"} · {a.status} ·{" "}
+              {total
+                ? total + " episode" + (total === 1 ? "" : "s")
+                : "Episode total unknown"}
             </p>
             <Watch show={a} entry={entry(a)} />{" "}
+            {entry(a)?.score && (
+              <small>My rating · {entry(a)?.score}/10 </small>
+            )}
             <a href="#discussion">Discuss ↓</a>
             <h2>Overview</h2>
             <small>{a.genres.join(" · ")}</small>
             <p>{a.synopsis || "Read the full synopsis on MyAnimeList."}</p>
-            <details>
+            <details id="episodes" open={!!s.episodePage || !!entry(a)}>
               <summary>Episodes</summary>
-              {Array.from({ length: episodeCount }, (_, i) => (
-                <a className="row" href={url + "/episodes/" + (i + 1)} key={i}>
-                  Episode {i + 1} {episodeData[i]?.title} <ArrowUpRight />
+              {episodeNotice && <p>{episodeNotice}</p>}
+              {!rows.length && <p>No episode details are available yet.</p>}
+              {(page > 1 || hasNext) && (
+                <div
+                  className="line pagination"
+                  role="navigation"
+                  aria-label="Episode pages"
+                >
+                  {page > 2 && <a href={listUrl(1)}>First</a>}
+                  {page > 1 && <a href={listUrl(page - 1)}>← Previous page</a>}
+                  <span>
+                    Page {page}
+                    {lastPage ? " of " + lastPage : ""}
+                  </span>
+                  {hasNext && <a href={listUrl(page + 1)}>Next page →</a>}
+                  {lastPage && lastPage > page + 1 && (
+                    <a href={listUrl(lastPage)}>Last</a>
+                  )}
+                </div>
+              )}
+              {rows.map(({ episode_number: i, title }) => (
+                <a className="row" href={threadUrl(i)} key={i}>
+                  Episode {i}
+                  {title ? " · " + title : ""}{" "}
+                  {i <= (entry(a)?.episodes_watched ?? 0) && (
+                    <small>Watched</small>
+                  )}{" "}
+                  <ArrowUpRight />
                 </a>
               ))}
             </details>
@@ -754,12 +853,26 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
         const shows = await Promise.all(
           watch
             .filter((w) => !s.status || w.status === s.status)
-            .map(async (w) => (await catalog("show/" + w.mal_id)).items[0]),
+            .map(
+              async (w): Promise<Show> =>
+                (await catalog("show/" + w.mal_id)).items[0] ?? {
+                  id: w.mal_id,
+                  title: "Anime #" + w.mal_id + " (details unavailable)",
+                  original: "",
+                  image: "",
+                  score: null,
+                  episodes: null,
+                  status: "Unavailable",
+                  genres: [],
+                  popularity: 0,
+                },
+            ),
         );
         return (
           <>
             <h1>My watchlist</h1>
             <form className="line">
+              <input type="hidden" name="view" value={activeView} />
               <input name="q" placeholder="Filter titles" defaultValue={s.q} />
               <select name="status" defaultValue={s.status}>
                 <option value="">All</option>
@@ -781,6 +894,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
                     card(a)
                   ) : (
                     <div className="row" key={a.id}>
+                      <Poster show={a} width={56} />
                       <a href={"/anime/" + a.id}>
                         {a.title} · {entry(a)?.score || "—"}/10
                       </a>
@@ -1136,7 +1250,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
               results.map((a) => (
                 <div key={a.id} className="row">
                   <span>{a.rank ? "#" + a.rank : "Unranked"}</span>
-                  <img width="56" src={a.image} alt="" />
+                  <Poster show={a} width={56} />
                   <a href={"/anime/" + a.id}>
                     {a.title} · ★ {a.score ?? "—"}
                   </a>

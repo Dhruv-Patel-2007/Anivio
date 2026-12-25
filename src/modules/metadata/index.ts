@@ -1,3 +1,12 @@
+import {
+  episodeRows,
+  episodeWindow,
+  positive,
+  pageOf,
+  EPISODES_PER_PAGE,
+  MAX_INTEGER,
+  type Episode,
+} from "./episodes";
 import { parseKey, filterSample, PAGE_SIZE } from "./browse";
 import sample from "./sample.json";
 import { q, demo } from "@/lib/db";
@@ -30,22 +39,35 @@ type Result = {
   notice?: string;
   hasNext?: boolean;
   lastPage?: number;
+  episodeRows?: Episode[];
 };
 const normalize = (x: any): Show => ({
   id: x.mal_id,
   title: x.title_english || x.title,
   original: x.title,
-  image: x.images?.webp?.large_image_url || x.images?.jpg?.image_url || "",
-  score: x.score,
+  image:
+    [
+      x.images?.webp?.large_image_url,
+      x.images?.jpg?.large_image_url,
+      x.images?.webp?.image_url,
+      x.images?.jpg?.image_url,
+    ].find((src) => typeof src === "string" && src.startsWith("https://")) ??
+    "",
+  score:
+    typeof x.score === "number" && x.score > 0 && x.score <= 10
+      ? x.score
+      : null,
   rank: Number.isSafeInteger(x.rank) && x.rank > 0 ? x.rank : null,
-  episodes: x.episodes,
-  status: x.status,
-  genres: x.genres.map((g: any) => g.name),
+  episodes: positive(x.episodes) ? x.episodes : null,
+  status: x.status || "Status unknown",
+  genres: Array.isArray(x.genres)
+    ? x.genres.map((g: any) => g?.name).filter(Boolean)
+    : [],
   studio: x.studios?.[0]?.name,
   format: x.type,
   season: x.season,
   year: x.year,
-  popularity: x.members,
+  popularity: x.members ?? 0,
   synopsis: x.synopsis?.slice(0, 480),
 });
 async function request(url: string) {
@@ -69,69 +91,39 @@ async function request(url: string) {
   }
   throw Error("Metadata unavailable");
 }
-const MAX_EPISODE_PAGES = 20;
-const episodeReads = new Map<number, ReturnType<typeof loadEpisodes>>();
-export function episodes(id: number) {
-  const active = episodeReads.get(id);
-  if (active) return active;
-  const read = loadEpisodes(id).finally(() => episodeReads.delete(id));
-  episodeReads.set(id, read);
-  return read;
-}
-async function loadEpisodes(id: number) {
-  if (!Number.isSafeInteger(id) || id <= 0) return [];
-  const existing = await q(
-    "select * from episodes where mal_id=$1 order by episode_number",
-    id,
-  );
-  if (
-    (demo && process.env.LIVE_METADATA !== "true") ||
-    (existing.length &&
-      Date.now() - Number(new Date(existing[0].provider_fetched_at)) < 86400000)
-  )
-    return existing;
-  try {
-    const base = process.env.TENRAI_BASE_URL || "https://api.tenrai.org/v1";
-    const collected = new Map<number, any>();
-    let complete = true;
-    for (let page = 1; page <= MAX_EPISODE_PAGES; page++) {
-      const response = await request(
-        base + "/anime/" + id + "/episodes?page=" + page,
-      );
-      if (!response.ok) {
-        complete = false;
-        break;
-      }
-      const payload = await response.json();
-      const rows = Array.isArray(payload.data) ? payload.data : [];
-      for (const ep of rows) {
-        const num = ep?.mal_id;
-        if (Number.isSafeInteger(num) && num > 0 && !collected.has(num))
-          collected.set(num, ep);
-      }
-      if (!payload.pagination?.has_next_page || !rows.length) break;
-    }
-    const data = [...collected.values()];
-    if (data.length && (complete || !existing.length)) {
-      await q(
-        "insert into episodes(mal_id,episode_number,title,aired_at) select $1,mal_id,title,aired from jsonb_to_recordset($2::jsonb) as ep(mal_id int,title text,aired timestamptz) where mal_id>0 on conflict(mal_id,episode_number) do update set title=excluded.title,aired_at=excluded.aired_at,provider_fetched_at=now()",
-        id,
-        JSON.stringify(data),
-      );
-      return await q(
-        "select * from episodes where mal_id=$1 order by episode_number",
-        id,
-      );
-    }
-  } catch {}
-  return existing;
+export async function episodePage(show: Show, page: number) {
+  if (!positive(show.id) || !positive(page) || page > pageOf(MAX_INTEGER))
+    throw Error("Invalid episode page");
+  const total = positive(show.episodes) ? show.episodes : null;
+  const result =
+    demo && process.env.LIVE_METADATA !== "true"
+      ? undefined
+      : await catalog("episodes/" + show.id + "/" + page);
+  let rows = result?.episodeRows;
+  if (!rows && result?.notice) {
+    // Older snapshots predate per-page metadata. Keep those episodes readable.
+    const start = (page - 1) * EPISODES_PER_PAGE;
+    rows = (await q(
+      "select episode_number,title from episodes where mal_id=$1 and episode_number>$2 and episode_number<=$3 order by episode_number",
+      show.id,
+      start,
+      Math.min(MAX_INTEGER, start + EPISODES_PER_PAGE),
+    )) as Episode[];
+  }
+  const lastPage = total ? pageOf(total) : result?.lastPage;
+  return {
+    rows: episodeWindow(total, page, rows ?? []),
+    lastPage,
+    hasNext: lastPage ? page < lastPage : !!result?.hasNext,
+    notice: result?.notice,
+  };
 }
 async function upstream(key: string) {
   const { kind, val, path, page } = parseKey(key);
   const url =
     (process.env.TENRAI_BASE_URL || "https://api.tenrai.org/v1") + "/" + path;
   const res = await request(url);
-  if (res.status === 404) {
+  if (res.status === 404 && kind !== "episodes") {
     await redis
       ?.set(key, { source: "Tenrai", items: [] }, { ex: 600 })
       .catch(() => null);
@@ -140,6 +132,22 @@ async function upstream(key: string) {
   if (!res.ok) throw Error();
   const payload = await res.json();
   const data = payload.data;
+  if (kind === "episodes") {
+    const rows = episodeRows(data, page);
+    const last = payload.pagination?.last_visible_page;
+    const lastPage = positive(last) ? last : undefined;
+    const hasNext = lastPage
+      ? page < lastPage
+      : !!payload.pagination?.has_next_page;
+    if (!rows.length && hasNext) throw Error("Incomplete episode page");
+    return {
+      source: "Tenrai",
+      items: [],
+      episodeRows: rows,
+      lastPage,
+      hasNext,
+    };
+  }
   if (
     kind === "show"
       ? data?.mal_id !== Number(val) || !data.title || !data.rating
@@ -162,6 +170,7 @@ async function upstream(key: string) {
   };
 }
 function lifetime(key: string, result: Result) {
+  if (result.episodeRows?.length === 0) return 600;
   if (!key.startsWith("search/")) return 86400;
   return result.items.length ? 3600 : 300;
 }
@@ -207,6 +216,16 @@ async function load(key: string): Promise<Result> {
       }
       const result = await upstream(key);
       if (result.missing) return result;
+      if ("episodeRows" in result && result.episodeRows) {
+        if (!result.episodeRows.length && old?.payload.episodeRows?.length)
+          return cachedResult(old.payload, old.fetched_at);
+        if (result.episodeRows.length)
+          await q(
+            "insert into episodes(mal_id,episode_number,title,aired_at) select $1,episode_number,title,aired_at from jsonb_to_recordset($2::jsonb) as ep(episode_number int,title text,aired_at timestamptz) on conflict(mal_id,episode_number) do update set title=excluded.title,aired_at=excluded.aired_at,provider_fetched_at=now()",
+            Number(key.split("/")[1]),
+            JSON.stringify(result.episodeRows),
+          );
+      }
       await q(
         "insert into provider_snapshots(cache_key,provider,payload) values($1,$2,$3) on conflict(cache_key) do update set payload=excluded.payload,provider=excluded.provider,fetched_at=now()",
         key,
@@ -224,7 +243,7 @@ async function load(key: string): Promise<Result> {
         await redis?.eval(unlock, [lock], [owner]).catch(() => null);
     }
   }
-  if (!demo)
+  if (!demo || key.startsWith("episodes/"))
     return {
       items: [],
       source: "Tenrai",

@@ -84,14 +84,16 @@ export function parseKey(key: string) {
     params.set("order_by", "members");
     params.set("sort", "desc");
   }
-  params.set("sfw", "true");
+  if (kind !== "episodes") params.set("sfw", "true");
   params.set("page", page);
   const endpoint =
     kind === "season"
       ? "seasons/" + val.replace("-", "/")
-      : kind === "show"
-        ? "anime/" + val
-        : "anime";
+      : kind === "episodes"
+        ? "anime/" + val + "/episodes"
+        : kind === "show"
+          ? "anime/" + val
+          : "anime";
   return {
     kind,
     val,

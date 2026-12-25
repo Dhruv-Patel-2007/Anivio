@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Bookmark, Check, Search, ArrowRight, Plus, X } from "lucide-react";
 import { save, reveal } from "@/modules/actions";
 import type { Show } from "@/modules/metadata";
+import { MAX_INTEGER, positive } from "@/modules/metadata/episodes";
 import type { Row } from "@/lib/db";
 export function ReplyButton() {
   const { pending } = useFormStatus();
@@ -88,7 +89,7 @@ export function SearchBox({ hero = false }: { hero?: boolean }) {
               className={i === selected ? "active" : ""}
               href={"/anime/" + s.id}
             >
-              <img width="32" alt="" src={s.image} />
+              <Poster width={32} show={s} />
               {s.title}
             </a>
           ))}
@@ -109,6 +110,7 @@ export function Watch({
   const [ready, mount] = useState(false);
   useEffect(() => mount(true), []);
   const router = useRouter();
+  const total = positive(show.episodes) ? show.episodes : null;
   const modal = useRef<HTMLDialogElement>(null),
     [pending, set] = useState(false),
     [error, msg] = useState("");
@@ -125,8 +127,7 @@ export function Watch({
         modal.current?.close();
         router.refresh();
       } else msg(r);
-    } catch (e) {
-      console.error(e);
+    } catch {
       msg("Could not save. Please retry.");
     } finally {
       set(false);
@@ -143,7 +144,12 @@ export function Watch({
         {entry ? <Check /> : compact ? <Bookmark /> : <Plus />}
         {!compact &&
           (entry
-            ? entry.status + " · " + entry.episodes_watched + " ep"
+            ? entry.status +
+              " · " +
+              entry.episodes_watched +
+              "/" +
+              (total ?? "?") +
+              " ep"
             : "Add to watchlist")}
       </button>
       {!entry && error && <small role="alert">{error}</small>}
@@ -161,7 +167,9 @@ export function Watch({
           </button>
           <h2>{show.title}</h2>
           <button
-            disabled={pending || entry.episodes_watched === show.episodes}
+            disabled={
+              pending || entry.episodes_watched >= (total ?? MAX_INTEGER)
+            }
             onClick={() =>
               update("watching", entry.episodes_watched + 1, entry.score)
             }
@@ -191,12 +199,13 @@ export function Watch({
               ))}
             </select>
             <label>
-              Episodes watched
+              Episodes watched {total ? "of " + total : "(total unknown)"}
               <input
                 name="episodes"
                 type="number"
                 min="0"
-                max={show.episodes ?? undefined}
+                max={total ?? MAX_INTEGER}
+                required
                 defaultValue={entry.episodes_watched}
               />
             </label>
@@ -295,7 +304,7 @@ export function Tag({ show, entry }: { show: Show; entry?: Row }) {
           }
         }}
       >
-        <img src={show.image} width="20" alt="" />
+        <Poster show={show} width={20} />
         {show.title}
       </button>
       {mounted &&
@@ -316,7 +325,7 @@ export function Tag({ show, entry }: { show: Show; entry?: Row }) {
             >
               <X />
             </button>
-            <img width="100" src={show.image} alt="" />
+            <Poster show={show} width={100} />
             <h2>{show.title}</h2>
             <p>
               ★ {show.score || "—"} · {show.genres.join(" · ")}
@@ -331,17 +340,49 @@ export function Tag({ show, entry }: { show: Show; entry?: Row }) {
   );
 }
 export function Filters({ children }: { children: React.ReactNode }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   return (
     <form className="filters" onChange={(e) => e.currentTarget.requestSubmit()}>
-      {children}
+      <fieldset disabled={!ready} aria-label="Anime filters">
+        {children}
+      </fieldset>
     </form>
   );
 }
-export function Poster({ show }: { show: Show }) {
-  const [broken, set] = useState(false);
-  return broken || !show.image ? (
-    <div className="cover">{show.title}</div>
+export function Poster({
+  show,
+  width,
+}: {
+  show: Pick<Show, "image" | "title">;
+  width?: number;
+}) {
+  const [broken, set] = useState("");
+  const image = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    // The browser can finish a failed request before hydration attaches onError.
+    if (image.current?.complete && image.current.naturalWidth === 0) {
+      set(show.image);
+    }
+  }, [show.image]);
+  const size = width ? { width, height: Math.round(width * 1.5) } : undefined;
+  return broken === show.image || !show.image ? (
+    <span
+      className="cover missing-art"
+      style={size}
+      role="img"
+      aria-label={"Artwork unavailable for " + show.title}
+    >
+      {width ? show.title.slice(0, 1) : show.title}
+    </span>
   ) : (
-    <img className="cover" src={show.image} alt="" onError={() => set(true)} />
+    <img
+      ref={image}
+      className="cover"
+      style={size}
+      src={show.image}
+      alt=""
+      onError={() => set(show.image)}
+    />
   );
 }
