@@ -5,12 +5,19 @@ import { citext } from "@electric-sql/pglite/contrib/citext";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { migrations, seed } from "../../scripts/seed.mjs";
 import { insertCommunity } from "@/modules/community";
+import { membershipCases } from "./membershipCases";
 test("seed, ranking, depth cap and duplicate vote constraint", async () => {
   const db = new PGlite({ extensions: { ltree, citext, pg_trgm } });
   try {
     for (const [, sql] of migrations()) await db.exec(sql);
     await db.exec(seed());
     await db.exec(seed());
+    await db.transaction((tx) =>
+      membershipCases(
+        async (statement, ...args) =>
+          (await tx.query<Record<string, unknown>>(statement, args)).rows,
+      ),
+    );
     const [creator] = (
       await db.query<{ id: string }>(
         "insert into users(username) values('Creator') returning id",
