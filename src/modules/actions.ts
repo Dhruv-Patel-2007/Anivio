@@ -2,7 +2,11 @@
 import { allow } from "@/lib/limits";
 import { prepare } from "./media";
 import { parseDoc } from "./document";
-import { canCreateCommunity } from "./community";
+import {
+  insertCommunity,
+  type CreationIssue,
+  type CommunityDraft,
+} from "./community";
 import { viewer, signIn, signOut } from "@/auth";
 import { atomic, q, demo, Row } from "@/lib/db";
 import { positive, pageOf, validProgress } from "./metadata/episodes";
@@ -44,6 +48,38 @@ async function notifyMentions(
       exclude,
     );
 }
+type CreationState = { draft: CommunityDraft; issue: CreationIssue } | null;
+export async function createCommunity(
+  _previous: CreationState,
+  form: FormData,
+): Promise<CreationState> {
+  const user = await viewer();
+  if (!user?.username) redirect("/auth/signin?back=/c/create");
+  const read = (name: string) => {
+    const value = form.get(name);
+    return typeof value === "string" ? value.trim() : "";
+  };
+  const draft = {
+    slug: read("slug"),
+    title: read("title"),
+    body: read("body"),
+  };
+  let issue: CreationIssue | undefined;
+  try {
+    await atomic(async (run) => {
+      issue = await insertCommunity(run, user.id, draft);
+    });
+  } catch {
+    return {
+      draft,
+      issue: { message: "Couldn’t create this community. Please retry." },
+    };
+  }
+  if (issue) return { draft, issue };
+  revalidatePath("/communities");
+  redirect("/c/" + draft.slug);
+}
+
 export async function act(f: FormData) {
   const v = (k: string) => String(f.get(k) || "").trim();
   const op = v("op"),
@@ -125,8 +161,6 @@ export async function act(f: FormData) {
       redirect("/me/settings?saved=1");
     }
     const age = (Date.now() - Number(new Date(user.created_at))) / 86400000;
-    if (op === "community" && !canCreateCommunity(user.created_at))
-      redirect("/c/create");
     const limit: Record<string, number> = {
       post: 5,
       comment: 30,
@@ -216,37 +250,6 @@ export async function act(f: FormData) {
       }
       if (op === "read")
         await run("update notifications set seen=true where recipient=$1", uid);
-      if (op === "community") {
-        await run("select id from users where id=$1 for update", uid);
-        if (slug === "create") throw Error();
-        if (
-          !/^[a-z0-9-]{3,24}$/.test(slug) ||
-          !title ||
-          !body ||
-          Number(
-            (
-              await one(
-                "select count(*) n from communities where created_by=$1 and created_at>now()-interval '7 days'",
-                uid,
-              )
-            ).n,
-          ) >= 2
-        )
-          throw Error();
-        const c = await one(
-          "insert into communities(slug,name,description,created_by) values($1,$2,$3,$4) returning id",
-          slug,
-          title,
-          body,
-          uid,
-        );
-        await run(
-          "insert into community_members(community_id,user_id,role) values($1,$2,'owner')",
-          c.id,
-          uid,
-        );
-        to = "/c/" + slug;
-      }
       if (op === "join" || op === "leave") {
         await run("select id from communities where id=$1 for update", id);
         await run(
