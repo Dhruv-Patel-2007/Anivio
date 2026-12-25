@@ -549,7 +549,7 @@ Catalogue keys encode the collection, optional page number and normalized genre,
 | Season, top and show detail | Redis and PostgreSQL snapshots | 24 hours | On access. Daily job reads the current season |
 | Anime search results | Redis and PostgreSQL snapshots | 1 hour | Empty search results expire in 5 minutes |
 | Inline Tag Hover Payload | Route Handler + Redis | 24 Hours | Time-based |
-| Episode lists | PostgreSQL `episodes` table | 24 hours | On access |
+| Episode lists | Redis and per-page PostgreSQL snapshots plus normalized `episodes` rows | 24 hours, 10 minutes for empty pages | On access by MAL ID and episode page |
 | Post Body & Metadata | Next.js Server Component Cache | 60 Seconds | Tagged invalidation on post edit, removal, or report |
 | Comment Tree | Direct Database Query (GiST index) | **NEVER** | Always live query (<400ms server budget) |
 | User Profile | Framework Cache | 60 Seconds | Tagged invalidation on username or avatar update |

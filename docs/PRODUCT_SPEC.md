@@ -70,7 +70,7 @@ Anivio operates as a **contextualized social discovery engine** that bridges dis
 - **`FR-006` (Current Season Grid - P0)** — Discover and the season archive show the full eligible provider page. Genre and airing status apply before pagination across discovery, archive, anime search and rankings. Sort by popularity, score or provider title outside Top Anime. Preserve criteria in links, reset to page one on filter changes and show dated snapshots during outages.
 - **`FR-007` (Top Anime List - P0)** — The numbered pages at `/top` use the provider’s global rank. Keep gaps after filtering or SFW exclusions. Show “Unranked” when the provider supplies no positive integer rank.
 - **`FR-008` (Debounced Anime Search - P0)**: Search endpoint `/api/search/anime` debounced at 300ms. Returns keyboard-navigable listbox with thumbnail, title, year, and score. Cached 1h in Redis; 30 req/min per IP rate limit.
-- **`FR-009` (Show Detail Page - P0)**: View at `/anime/[malId]` rendering poster, title, score, genres, synopsis, episode list, and related threads. Prominently displays MyAnimeList attribution.
+- **`FR-009` (Show Detail Page - P0)** — Show provider facts and attribution, a title fallback for missing artwork, personal progress and rating, related threads and episode pages at `/anime/[malId]?episodePage=N#episodes`. Known totals allow numbered entries with missing titles. For unknown totals show only recorded episodes. Keep sparse titles attached to their actual numbers.
 
 ### 2.4 Communities
 - **`FR-010` (Community Creation - P0)** — After 72 hours, signed-in users can create up to two communities per rolling seven days with a unique slug (`^[a-z0-9-]+$`, 3–24 chars), display name and description. The creator becomes the owner. Before 72 hours, show the age requirement, community directory and a posting shortcut for c/anime members. The age rule applies only to creating communities.
@@ -102,7 +102,7 @@ Anivio operates as a **contextualized social discovery engine** that bridges dis
 
 ### 2.9 Spoilers, Watchlists & Tracking
 - **`FR-028` (Spoiler Protection - P1)**: Boolean flags on posts and comments. Content is masked server-side and withheld from the DOM accessibility tree until explicitly toggled.
-- **`FR-029` (Watchlist Tracking - P0)**: Users track shows under 4 statuses: `watching`, `completed`, `dropped`, `planned`. Tracks 1–10 rating score and `episodes_watched`. Private owner-only view at `/u/[username]/watchlist`.
+- **`FR-029` (Watchlist Tracking - P0)** — The private list supports `watching`, `completed`, `dropped` and `planned`, an optional rating from 1 to 10 and nonnegative whole episode counts. Enforce the final total when known. An unknown total allows progress beyond the currently loaded page. Preserve the entry and allow owner removal when show metadata is unavailable.
 - **`FR-030` (Unified WatchlistControl - P0)**: Shared client component used on Show pages, Hover Cards, and Episode views. Calls `upsertWatchlistEntry` action.
 - **`FR-031` (Episode Discussion Threads - P1)**: On-demand thread generation at `/anime/[malId]/episodes/[n]` linked to composite key `(mal_id, episode_number)` in `episode_threads`. Idempotent creation.
 

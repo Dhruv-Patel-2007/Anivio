@@ -213,6 +213,7 @@ Discover uses the Ice layout above. The following layout applies to the feed.
 
 ### 3. Anime Show Detail (`/anime/[malId]`)
 - **Layout**: Two columns (Left: 300px poster + facts table; Right: Synopsis, WatchlistControl, Episode list, related community threads).
+- Keep the poster footprint when artwork is unavailable. Use the title on full posters and an initial on thumbnails. Show progress as watched/total with a question mark for an unknown total. Episode links retain their list page and show watched markers. Previous and next controls stop at the recorded boundaries.
 - **Above the Fold**: Poster, primary titles, studio, score badge, WatchlistControl, initial synopsis excerpt.
 - **Mobile Behavior**: Poster shrinks to 96px thumbnail alongside title; facts collapse into an accordion.
 
