@@ -15,6 +15,8 @@ This document defines the overarching technical architecture of the Anivio Anime
 
 ### Provider and runtime decisions
 
+The catalogue uses Next.js `unstable_cache` with 300-second revalidation ahead of Redis and PostgreSQL. A fresh snapshot refills a missing Redis entry only for its remaining lifetime. A cold outage returns an unavailable result outside the framework cache. Stale results carry their original timestamp. Provider 404s populate Redis for ten minutes without overwriting the last good PostgreSQL snapshot. See [backend caching rules](BACKEND.md#7-caching--revalidation-matrix).
+
 [Tenrai terms](https://tenrai.org/terms) permit application caching subject to third-party rights and technical limits. Use the last successful snapshot with its timestamp on failure. The [AniList API terms](https://docs.anilist.co/guide/terms-of-use) disallow backup use and restrict competing trackers. AniList has been removed from the provider chain. Production never fills a failed response with the development sample.
 
 Production startup validates configuration in the Node instrumentation hook. Sentry receives route templates, error category and digest without raw request data. The editor downloads on demand. Redis coordinates per-key fetches and atomic rate limits. Missing Redis prevents new rate-limited operations while previously cached metadata remains available.

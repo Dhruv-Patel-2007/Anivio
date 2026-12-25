@@ -1,12 +1,14 @@
 # Anivio | Team handover and implementation context
 
-**M2 handover · Code reviewed through `5a1f869` · Three-person project**
+**M3.4 handover · Three-person project**
 
 Anivio helps people discover seasonal anime, track what they watch and find recommendations inside conversations. A reader can open a show mentioned in a post, save it without leaving the discussion, then join a thread for an episode. This is the main flow to demonstrate and protect when changing the app.
 
 **Current state** — Local Google and Discord authentication passed with separate accounts on the recreated development database. The [M2 test record](docs/DEVELOPMENT.md#m2-verification-and-regression-checks) covers the reply and 404 fixes. Hosted staging, recovery and launch remain open.
 
 ## Project progress at a glance
+
+The [M3.4 verification record](docs/DEVELOPMENT.md#m34-verification) covers development Redis and Neon tests. The next task is M3.5. Seven of 25 sampled top titles had a provider rank different from the locally calculated position.
 
 **Ready for a local group demo.** All three teammates can run the preview independently. Google sign-in also worked with Neon on one development machine. The team has not yet verified the full journey on a deployed site.
 

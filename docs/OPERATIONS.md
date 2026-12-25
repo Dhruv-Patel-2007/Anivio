@@ -68,6 +68,8 @@ Use a dedicated release operator account. After OAuth onboarding, verify its use
 - **Secure Image Uploads (Cloudflare R2)**: Direct presigned PUT uploads bypass application servers. Files are limited to 5MB and validated against `image/webp`, `image/jpeg`, and `image/png`. Images are served from an isolated origin (`media.anivio.app`).
 
 ### 1.4 Rate Limiting & Anti-Abuse (Upstash Redis)
+- Run `pnpm test` for isolated cache, cooldown and fallback regressions. Live development checks use an independently matched development endpoint, a temporary PostgreSQL table, unique Redis key prefixes and simulated provider failures. Delete only the probe keys and verify none remain. Never flush the shared database or change a live cooldown to simulate an outage.
+- The Redis client uses a two-second request timeout with retries disabled. When configured Redis fails, protected operations and new outbound requests fail closed. Check the local health endpoint and snapshot timestamps before retrying. A healthy Redis ping alone does not prove that writes or Lua scripts work.
 - **Token Bucket Limits**:
   - Post creation: 5 posts / hour per user.
   - Comment creation: 30 comments / hour per user.

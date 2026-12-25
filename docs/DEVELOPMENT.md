@@ -13,6 +13,12 @@ The credential-free regression run passed strict TypeScript, 12 Vitest tests and
 
 ## Release checkpoints
 
+### M3.4 verification
+
+The isolated development run used a temporary copy of the current season snapshot and temporary Upstash keys. Two independent catalogue instances issued 12 concurrent reads and made one simulated provider request. Warm reads skipped SQL and the provider. Snapshot refill preserved remaining lifetime. Lock release, token capacity, 404 caching, overlapping cooldowns and dated fallback during simulated 429 and Redis failures passed. No probe keys remained. Two local season requests returned HTTP 200 with 18 cards each and left the snapshot timestamp unchanged.
+
+Next, preserve provider ranks and test deep pagination and filtering across pages. Full browser outage and recovery testing remains open for M3.7.
+
 The roadmap below tracks release gates, not completed milestones. Allow 22–26 calendar weeks at the documented capacity. Re-estimate after provider and integration validation.
 
 | Stage | Implemented locally | Outstanding release checks |
