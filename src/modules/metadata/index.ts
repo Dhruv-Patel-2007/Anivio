@@ -1,3 +1,4 @@
+import { parseKey, filterSample, PAGE_SIZE } from "./browse";
 import sample from "./sample.json";
 import { q, demo } from "@/lib/db";
 import { allowProvider, pauseProvider, redis } from "@/lib/limits";
@@ -10,6 +11,7 @@ export type Show = {
   original: string;
   image: string;
   score: number | null;
+  rank?: number | null;
   episodes: number | null;
   status: string;
   genres: string[];
@@ -27,6 +29,7 @@ type Result = {
   source: string;
   notice?: string;
   hasNext?: boolean;
+  lastPage?: number;
 };
 const normalize = (x: any): Show => ({
   id: x.mal_id,
@@ -34,6 +37,7 @@ const normalize = (x: any): Show => ({
   original: x.title,
   image: x.images?.webp?.large_image_url || x.images?.jpg?.image_url || "",
   score: x.score,
+  rank: Number.isSafeInteger(x.rank) && x.rank > 0 ? x.rank : null,
   episodes: x.episodes,
   status: x.status,
   genres: x.genres.map((g: any) => g.name),
@@ -123,22 +127,9 @@ async function loadEpisodes(id: number) {
   return existing;
 }
 async function upstream(key: string) {
-  const [kind, val, page = "1"] = key.split("/");
-  const path =
-    kind === "show"
-      ? "anime/" + val
-      : kind === "top"
-        ? "top/anime"
-        : kind === "search"
-          ? "anime?q=" + val
-          : "seasons/" + val.replace("-", "/");
+  const { kind, val, path, page } = parseKey(key);
   const url =
-    (process.env.TENRAI_BASE_URL || "https://api.tenrai.org/v1") +
-    "/" +
-    path +
-    (path.includes("?") ? "&" : "?") +
-    "sfw=true&page=" +
-    page;
+    (process.env.TENRAI_BASE_URL || "https://api.tenrai.org/v1") + "/" + path;
   const res = await request(url);
   if (res.status === 404) {
     await redis
@@ -155,17 +146,19 @@ async function upstream(key: string) {
       : !Array.isArray(data)
   )
     throw Error("Invalid provider response");
-  const hasNext =
-    typeof payload.pagination?.has_next_page === "boolean"
-      ? payload.pagination.has_next_page
-      : undefined;
+  const rows = [data].flat();
+  const last = payload.pagination?.last_visible_page;
+  const lastPage = Number.isSafeInteger(last) && last > 0 ? last : undefined;
+  const hasNext = lastPage
+    ? page < lastPage
+    : (payload.pagination?.has_next_page ?? rows.length >= PAGE_SIZE);
   return {
     source: "Tenrai",
-    items: [data]
-      .flat()
+    items: rows
       .filter((x) => safeTitle(x, kind === "show" ? Number(val) : undefined))
       .map(normalize),
-    ...(hasNext !== undefined ? { hasNext } : {}),
+    hasNext,
+    lastPage,
   };
 }
 function lifetime(key: string, result: Result) {
@@ -177,7 +170,6 @@ const unlock = `if redis.call("GET", KEYS[1]) == ARGV[1] then
 end return 0`;
 
 async function load(key: string): Promise<Result> {
-  const [kind, val] = key.split("/");
   const cached = await redis?.get<Result>(key).catch(() => null);
   if (cached) return cached;
   const [old] = await q(
@@ -238,6 +230,7 @@ async function load(key: string): Promise<Result> {
       source: "Tenrai",
       notice: "Anime data temporarily unavailable. Try again shortly.",
     };
+  const { kind, val, page, params } = parseKey(key);
   const items = sample.filter((x) =>
     kind === "search"
       ? (x.title + x.original)
@@ -247,13 +240,16 @@ async function load(key: string): Promise<Result> {
         ? x.id === Number(val)
         : kind === "top" || val === "now" || val === x.year + "-" + x.season,
   );
+  const filtered = filterSample(items, params);
+  const lastPage = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   return {
     source: "Tenrai",
-    items: Number(key.split("/")[2]) > 1 ? [] : items,
+    items: filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    lastPage,
+    hasNext: page < lastPage,
     notice: "Fall 2026 seasonal sample · Tenrai / MyAnimeList",
   };
 }
-export const PAGE_SIZE = 25;
 const SEASON_ORDER = ["fall", "summer", "spring", "winter"] as const;
 export function seasonOptions(): string[] {
   if (demo && process.env.LIVE_METADATA !== "true") {
@@ -299,7 +295,7 @@ export function catalog(key: string) {
             throw new Unavailable(result);
           return result;
         },
-        [demo ? "preview" : "live", "m34", key],
+        [demo ? "preview" : "live", "m35", key],
         {
           revalidate: 300,
         },

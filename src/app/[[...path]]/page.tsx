@@ -5,7 +5,13 @@ import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { viewer } from "@/auth";
 import { q, demo, Row } from "@/lib/db";
-import { catalog, Show, PAGE_SIZE, seasonOptions } from "@/modules/metadata";
+import {
+  browse,
+  genreOptions,
+  statusOptions,
+  PAGE_SIZE,
+} from "@/modules/metadata/browse";
+import { catalog, Show, seasonOptions } from "@/modules/metadata";
 import { act } from "@/modules/actions";
 import { canCreateCommunity } from "@/modules/community";
 import Pixel from "@/components/Pixel";
@@ -606,9 +612,13 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
         return (
           <section className="reading stack">
             <h1>Create community</h1>
-            <p>You can create a community once your account is three days old.</p>
+            <p>
+              You can create a community once your account is three days old.
+            </p>
             <p>You can join existing communities and publish posts now.</p>
-            {anime?.role && <a href="/c/anime/submit">Create a post in c/anime</a>}
+            {anime?.role && (
+              <a href="/c/anime/submit">Create a post in c/anime</a>
+            )}
             <a href="/communities">Browse communities</a>
           </section>
         );
@@ -616,11 +626,19 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
       return (
         <form action={act} className="reading stack">
           <h1>Create community</h1>
-          <p>Accounts must be at least three days old. You can create up to two communities every seven days.</p>
+          <p>
+            Accounts must be at least three days old. You can create up to two
+            communities every seven days.
+          </p>
           {hidden("community")}
           <label>
             Slug (3–24 lowercase letters, digits or hyphens)
-            <input name="slug" placeholder="season-club" pattern="[a-z0-9\-]{3,24}" required />
+            <input
+              name="slug"
+              placeholder="season-club"
+              pattern="[a-z0-9\-]{3,24}"
+              required
+            />
           </label>
           <input name="title" placeholder="Name" maxLength={50} required />
           <textarea name="body" placeholder="Description" required />
@@ -1000,49 +1018,25 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
       );
     if (!["", "season", "top", "search"].includes(section)) notFound();
     const search = section === "search",
-      top = section === "top",
-      season = s.season || "now";
-    const query = String(s.q || "").slice(0, 80);
-    const page = Math.max(1, Math.min(1000, Math.trunc(Number(s.page) || 1)));
-    const data = await catalog(
-      (search
-        ? "search/" + encodeURIComponent(query.toLowerCase())
-        : top
-          ? "top/all"
-          : "season/" +
-            (/^\d{4}-(winter|spring|summer|fall)$/.test(season)
-              ? season
-              : "now")) + (page > 1 ? "/" + page : ""),
-    );
-    const ranked = new Map<number, number>();
-    if (top) {
-      [...data.items]
-        .sort((a, b) => (b.score || 0) - (a.score || 0))
-        .forEach((a, i) => ranked.set(a.id, (page - 1) * PAGE_SIZE + i + 1));
-    }
+      top = section === "top";
+    const {
+      key: collection,
+      query,
+      season,
+      page,
+      genre,
+      status,
+      sort,
+      href,
+    } = browse(section, s);
+    const otherTab = search && (s.tab === "Posts" || s.tab === "Comments");
+    const data = otherTab ? undefined : await catalog(collection);
+    if (data?.lastPage && page > data.lastPage) redirect(href(data.lastPage));
+    const results = data?.items ?? [];
+    const hasNext = data?.hasNext ?? results.length >= PAGE_SIZE;
     const seasons = seasonOptions();
     const validSeason = /^\d{4}-(winter|spring|summer|fall)$/.test(season);
     if (validSeason && !seasons.includes(season)) seasons.unshift(season);
-    const clearHref =
-      search && query
-        ? url + "?q=" + encodeURIComponent(query)
-        : !search && !top && validSeason
-          ? url + "?season=" + encodeURIComponent(season)
-          : url;
-    const results = data.items
-      .filter(
-        (a) =>
-          (!s.genre || a.genres.includes(s.genre)) &&
-          (!s.status || a.status === s.status),
-      )
-      .sort((a, b) =>
-        top || s.sort === "Score"
-          ? (b.score || 0) - (a.score || 0)
-          : s.sort === "Title"
-            ? a.title.localeCompare(b.title)
-            : b.popularity - a.popularity,
-      );
-    const count = Number(s.count) || 18;
     return (
       <>
         {!section ? (
@@ -1062,7 +1056,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
         {search && (
           <div className="line">
             {["Anime", "Posts", "Communities", "Comments"].map((t) => (
-              <a key={t} href={link({ tab: t })}>
+              <a key={t} href={link({ tab: t, page: "1" })}>
                 {t}
               </a>
             ))}
@@ -1081,7 +1075,9 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
         ) : (
           <>
             <div className="bar">
-              <h2>{search ? query : top ? "By score" : "Seasonal anime"}</h2>
+              <h2>
+                {search ? query : top ? "Global ranking" : "Seasonal anime"}
+              </h2>
               <Filters>
                 {search && <input type="hidden" name="q" value={query} />}
                 {!search && !top && (
@@ -1104,33 +1100,18 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
                     </select>
                   </label>
                 )}
-                <select name="genre" aria-label="Genre" defaultValue={s.genre}>
+                <select name="genre" aria-label="Genre" defaultValue={genre}>
                   <option value="">All genres</option>
-                  {options(
-                    [
-                      ...new Set([
-                        ...data.items.flatMap((a) => a.genres),
-                        ...(s.genre ? [s.genre] : []),
-                      ]),
-                    ].sort(),
-                  )}
+                  {options(genreOptions)}
                 </select>
-                <select
-                  name="status"
-                  aria-label="Status"
-                  defaultValue={s.status}
-                >
+                <select name="status" aria-label="Status" defaultValue={status}>
                   <option value="">All statuses</option>
-                  {options([
-                    "Currently Airing",
-                    "Finished Airing",
-                    "Not yet aired",
-                  ])}
+                  {options(statusOptions)}
                 </select>
                 {!top && (
                   <label>
                     <SlidersHorizontal />
-                    <select name="sort" aria-label="Sort" defaultValue={s.sort}>
+                    <select name="sort" aria-label="Sort" defaultValue={sort}>
                       {options(["Popularity", "Score", "Title"])}
                     </select>
                   </label>
@@ -1139,26 +1120,32 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
             </div>
             {!results.length && (
               <p>
-                {data.items.length > 0
-                  ? "No matching shows on this page."
-                  : "No matching shows."}{" "}
-                <a href={clearHref}>Clear filters</a>
+                {data?.notice?.includes("unavailable") ? (
+                  <a href={href(page)}>Try again</a>
+                ) : (
+                  <>
+                    {hasNext || page > 1
+                      ? "No matching shows on this page."
+                      : "No matching shows."}{" "}
+                    <a href={href(1, true)}>Clear filters</a>
+                  </>
+                )}
               </p>
             )}
             {top ? (
-              results.map((a, i) => (
+              results.map((a) => (
                 <div key={a.id} className="row">
-                  #{ranked.get(a.id) ?? (page - 1) * PAGE_SIZE + i + 1}
+                  <span>{a.rank ? "#" + a.rank : "Unranked"}</span>
                   <img width="56" src={a.image} alt="" />
                   <a href={"/anime/" + a.id}>
-                    {a.title} · ★ {a.score}
+                    {a.title} · ★ {a.score ?? "—"}
                   </a>
                   <Watch show={a} entry={entry(a)} />
                 </div>
               ))
             ) : (
               <div className="grid">
-                {results.slice(0, count).map(card)}
+                {results.map(card)}
                 {!section && (
                   <div className="trends">
                     <div className="bar">
@@ -1170,22 +1157,34 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
                 )}
               </div>
             )}
-            {!top && results.length > count && (
-              <a className="row" href={link({ count: String(count + 12) })}>
-                Load more ↓
-              </a>
+            {(page > 1 || hasNext) && (
+              <div
+                className="line pagination"
+                role="navigation"
+                aria-label="Anime pages"
+              >
+                {page > 2 && <a href={href(1)}>First</a>}
+                {page > 1 && (
+                  <a rel="prev" href={href(page - 1)}>
+                    ← Previous page
+                  </a>
+                )}
+                <span aria-current="page">
+                  Page {page}
+                  {data?.lastPage ? " of " + data.lastPage : ""}
+                </span>
+                {hasNext && (
+                  <a rel="next" href={href(page + 1)}>
+                    Next page →
+                  </a>
+                )}
+                {data?.lastPage && data.lastPage > page + 1 && (
+                  <a href={href(data.lastPage)}>Last</a>
+                )}
+              </div>
             )}
             <p>
-              {page > 1 && (
-                <a href={link({ page: String(page - 1) })}>
-                  ← Previous page ·{" "}
-                </a>
-              )}
-              {!data.notice &&
-                (data.hasNext ?? data.items.length >= PAGE_SIZE) && (
-                  <a href={link({ page: String(page + 1) })}>Next page → · </a>
-                )}
-              {data.notice || data.source} ·{" "}
+              {data?.notice || data?.source} ·{" "}
               <a href="https://myanimelist.net">MyAnimeList ↗</a>
             </p>
           </>

@@ -461,6 +461,15 @@ p {
   flex-wrap: wrap;
   margin: 12px 0;
 }
+.pagination a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 .row {
   border-bottom: 1px solid var(--border-subtle);
   padding: 16px 0;
