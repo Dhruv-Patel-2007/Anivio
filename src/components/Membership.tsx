@@ -1,5 +1,11 @@
 "use client";
-import { useActionState, useOptimistic, useState, useTransition } from "react";
+import {
+  useActionState,
+  useEffect,
+  useOptimistic,
+  useState,
+  useTransition,
+} from "react";
 import { changeMembership, changeRole } from "@/modules/actions";
 import type { MembershipRole } from "@/modules/membership";
 
@@ -20,6 +26,9 @@ export function Membership({
   back,
 }: Props) {
   const [joined, showJoined] = useOptimistic(!!role);
+  // The streamed directory can paint before this button has a click handler.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const [pending, start] = useTransition();
   const [error, setError] = useState(false);
   const total = count + Number(joined) - Number(!!role);
@@ -43,7 +52,7 @@ export function Membership({
           <button
             type="button"
             aria-label={label + " " + name}
-            disabled={pending}
+            disabled={!ready || pending}
             onClick={() => {
               setError(false);
               start(async () => {

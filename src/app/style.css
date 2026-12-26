@@ -489,6 +489,126 @@ article small {
   grid-column: 1/-1;
   margin-bottom: 0;
 }
+.directory-heading h1 {
+  margin: 0;
+}
+.directory-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+  margin: 20px 0 12px;
+}
+.directory-controls label {
+  position: relative;
+  min-width: 0;
+}
+.directory-controls svg {
+  position: absolute;
+  left: 16px;
+  top: 12px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.directory-controls input {
+  width: 100%;
+  padding-left: 48px;
+}
+.directory-controls button,
+.community-card button {
+  color: var(--ice);
+  background: var(--surface-2);
+}
+.directory-scopes,
+.search-tabs {
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+.directory-scopes {
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.directory-reset {
+  margin-left: auto;
+}
+.directory-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+.panel.community-card {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 20px;
+  border-radius: 10px;
+}
+.community-card > a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.panel.community-card h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.community-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  color: var(--ice);
+  background: var(--surface-2);
+}
+.community-card p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  font-size: 14px;
+  margin: 16px 0 20px;
+}
+.community-card > div {
+  margin-top: auto;
+}
+.community-card .line {
+  min-height: 56px;
+  justify-content: space-between;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 12px;
+  gap: 8px;
+}
+.community-card .primary {
+  padding: 0 14px;
+}
+.community-card strong {
+  color: var(--ice);
+}
+@media (max-width: 1023px) {
+  .directory-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+@media (max-width: 639px) {
+  .directory-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .directory-controls {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .directory-controls label {
+    grid-column: 1/-1;
+  }
+  .directory-controls input {
+    font-size: 16px;
+  }
+  .directory-scopes a,
+  .search-tabs a {
+    font-size: 13px;
+  }
+}
 .columns,
 .detail {
   display: grid;

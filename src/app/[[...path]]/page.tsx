@@ -16,6 +16,10 @@ import { catalog, Show, seasonOptions } from "@/modules/metadata";
 import { act } from "@/modules/actions";
 import { canCreateCommunity } from "@/modules/community";
 import { CreateCommunity } from "@/components/CreateCommunity";
+import {
+  CommunityDirectory,
+  SearchTabs,
+} from "@/components/CommunityDirectory";
 import { Membership, ModeratorForm } from "@/components/Membership";
 import Pixel from "@/components/Pixel";
 import Sky from "@/components/Sky";
@@ -120,10 +124,11 @@ async function PageContent({ params, searchParams }: Params) {
     redirect("/auth/onboarding?back=" + encodeURIComponent(url));
   if (section === "watchlist") redirect(list);
   const back = /^\/(?![\/\\])[^\\\s]*$/.test(s.back) ? s.back : "/";
-  const needsCommunities =
-    uid ||
-    ["communities", "feed", "c"].includes(section) ||
+  const directory =
+    section === "communities" ||
     (section === "search" && s.tab === "Communities");
+  const needsCommunities =
+    !directory && (uid || ["feed", "c"].includes(section));
   const [counts, watch, communities] = await Promise.all([
     uid
       ? q(
@@ -131,7 +136,7 @@ async function PageContent({ params, searchParams }: Params) {
           uid,
         )
       : [],
-    uid
+    uid && !directory
       ? q(
           "select mal_id,status,episodes_watched,score from watchlists where user_id=$1",
           uid,
@@ -736,25 +741,13 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
         </div>
       );
     }
-    if (
-      section === "communities" ||
-      (section === "search" && s.tab === "Communities")
-    )
+    if (directory)
       return (
-        <>
-          <h1>Communities</h1>
-          <a href="/c/create">Create a community →</a>
-          {communities
-            .filter((c) =>
-              c.name.toLowerCase().includes((s.q || "").toLowerCase()),
-            )
-            .map((c) => (
-              <div className="row" key={c.id}>
-                <a href={"/c/" + c.slug}>{c.name}</a>
-                {membership(c)}
-              </div>
-            ))}
-        </>
+        <CommunityDirectory
+          params={s}
+          search={section === "search"}
+          viewer={uid ?? null}
+        />
       );
     if (section === "c" && key === "create") {
       if (!me) redirect("/auth/signin?back=/c/create");
@@ -1032,7 +1025,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
             </div>
             <div className="row">
               <span>Joined communities</span>
-              <a href="/communities">{joinedCount} joined →</a>
+              <a href="/communities?scope=joined">{joinedCount} joined →</a>
             </div>
           </section>
           <section className="panel">
@@ -1199,15 +1192,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
             {top ? "Top anime" : search ? "Search results" : "Season archive"}
           </h1>
         )}
-        {search && (
-          <div className="line">
-            {["Anime", "Posts", "Communities", "Comments"].map((t) => (
-              <a key={t} href={link({ tab: t, page: "1" })}>
-                {t}
-              </a>
-            ))}
-          </div>
-        )}
+        {search && <SearchTabs query={query} active={s.tab || "Anime"} />}
         {search && s.tab === "Posts" ? (
           await posts(
             "not is_spoiler and (search @@ plainto_tsquery('english',$1) or title % $1)",
