@@ -5,6 +5,8 @@
 
 ## Ice implementation notes
 
+The community directory uses one column below 640px, two from 640px and three from 1024px. Cards link the name and slug to the community and keep the membership action separate. Descriptions occupy up to three lines. Search and sort share a submit button. Changing scope preserves the applied query and sort and starts at the first page. The directory shows loading status, a retry link on query failure and recovery links for empty states.
+
 The directory and community page share one membership control. Guests see a sign-in link. Members see Leave alongside the count. A pending change disables the button and updates the count optimistically. Failure restores the previous state and announces a retry message. Owners and moderators see their role instead of a leave action. The owner’s Manage moderators form uses a username and an explicit role selection.
 
 Community creation uses visible field labels. While saving, the fields remain readable and the submit button is disabled. Validation preserves the draft and moves focus to the invalid field or the alert for a form-wide issue.

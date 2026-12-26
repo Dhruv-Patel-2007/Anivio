@@ -1,6 +1,6 @@
 # Anivio | Team handover and implementation context
 
-**M4.3 handover · Three-person project**
+**M4.4 handover · Three-person project**
 
 Anivio helps people discover seasonal anime, track what they watch and find recommendations inside conversations. A reader can open a show mentioned in a post, save it without leaving the discussion, then join a thread for an episode. This is the main flow to demonstrate and protect when changing the app.
 
@@ -8,7 +8,7 @@ Anivio helps people discover seasonal anime, track what they watch and find reco
 
 ## Project progress at a glance
 
-M3 merged through PR #4. M4 uses a separate development project. The M4 database passed migration, seed and Google membership checks. The [M4 verification record](docs/DEVELOPMENT.md#m4-community-verification) includes cross-account and role checks. Next, review the community directory and discovery experience.
+M3 merged through PR #4. M4 uses a separate development project. The [M4 verification record](docs/DEVELOPMENT.md#m4-community-verification) covers database setup, community roles, membership isolation and directory browsing. Next, review the discussion feed and sorting in M4.5.
 
 The [M3.7 verification record](docs/DEVELOPMENT.md#m37-outage-and-recovery-verification) covers simulated Tenrai and Redis failures. The [M3.8 audit](docs/DEVELOPMENT.md#m38-performance-accessibility-and-layout) covers poster loading, keyboard navigation, responsive layouts and remaining release checks.
 
@@ -132,7 +132,7 @@ Use disposable preview data for deletion and moderation demonstrations. Fresh ac
 | `/anime/[malId]` | Show details, provider attribution, tracking, episodes and related posts. |
 | `/anime/[malId]/episodes/[n]` | Episode discussion, created on demand through a signed-in action. |
 | `/feed` | Global Hot, New or Best feed. The homepage is Discover. |
-| `/communities`, `/c/create`, `/c/[slug]` | Directory, community creation, membership and community feed. |
+| `/communities`, `/c/create`, `/c/[slug]` | Search or sort the directory, filter by Joined or Discover, create communities and open community feeds. |
 | `/c/[slug]/submit`, `/c/[slug]/p/[postId]` | Composer and discussion detail with replies and contextual actions. |
 | `/auth/signin`, `/auth/onboarding` | Provider selection, local preview login, username selection and return destination. |
 | `/u/[username]` | Public identity and visible authored posts and comments. |

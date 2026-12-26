@@ -19,6 +19,14 @@ The same cases run in the disposable database test. Check repeated joins and lea
 
 M4.3 passed strict TypeScript, 39 Vitest tests and ten Chrome journeys with one worker and a four-minute per-test timeout. An additional Chrome run passed the expired-session join rollback check.
 
+### M4.4 directory verification
+
+Read-only dev-m4 queries returned eight communities, one joined and seven discoverable for the test user. The two scopes were disjoint and signed-out rows contained no roles. A case-insensitive slug search returned one result and wildcard characters were treated literally. Signed-out Chrome checked the directory, unified search, a guest membership filter and an empty query result at 320, 390, 640, 768, 1024 and 1440px. The two populated views passed the selected mobile axe checks.
+
+Strict TypeScript and 41 Vitest tests passed. PGlite covered 27 communities with tied names, member counts and creation times. Forward and backward navigation returned matching pages in all three sort orders. The initial Chrome run missed a leave action after switching scopes. Membership controls now wait for hydration before enabling clicks. The browser regression also reloads the empty Joined view after leaving.
+
+All 13 Chrome journeys passed on the final credential-free preview run with one worker and a four-minute per-test timeout. The development health check recovered after a transient Redis failure and a local DNS resolution failure. The local server used the existing process-only Neon DNS fallback for the final signed-out checks.
+
 ## M2 verification and regression checks
 
 Google and Discord sign-in, onboarding and watchlist persistence were verified locally on an isolated Neon branch. Each provider had a different owner, one active session and one saved title. Earlier tests covered logout, expiry, cleanup and account anonymization before that branch was recreated. Hosted OAuth callbacks and external provider revocation still need verification.

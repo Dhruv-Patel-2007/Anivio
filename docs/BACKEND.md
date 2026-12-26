@@ -5,6 +5,8 @@
 
 ## Ice implementation notes
 
+`communityPage` in `src/modules/directory.ts` filters before pagination. `q` is a literal substring capped at 80 characters. The server accepts `scope=joined|discover` and `sort=new|name`, defaulting to all communities ordered by popularity. The left join uses the session user ID only. Never cache membership rows publicly. The query reads up to 13 rows to display 12. Keyset pagination uses the current sort value and unique slug, reversing the query for previous pages. A missing cursor target offers a return to page one. Changing membership counts can change popular ordering between requests. No schema changes are needed.
+
 The dedicated `createCommunity` action derives the account from the session and trims slug, name and description. It rejects the reserved route `create` and invalid fields. Inside one transaction, lock the active creator row, require 72 hours of account age, count creations in the preceding 168 hours and enforce a maximum of two. A unique slug conflict returns a field error. Community and owner membership commit together.
 
 The comment action validates the target and parent, takes the same transaction advisory lock as `add_comment` on the canonical post UUID, then checks for a recent match in a separate statement under READ COMMITTED. A nondeleted reply matching author, post, parent (including null), trimmed text and spoiler flag within 30 seconds exits before insertion, counter changes and notifications. Rate checks precede this guard. This is a short retry window. Direct SQL callers of `add_comment` do not run the action guard. No schema migration is required.
