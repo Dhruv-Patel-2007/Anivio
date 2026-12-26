@@ -2,6 +2,8 @@
 
 **M4.4 handover · Three-person project**
 
+Start with [Rohit’s short handover](ROHIT_CONTEXT.md) for the branch status, commit map, latest results and next tasks. This longer guide covers setup, architecture and release checks.
+
 Anivio helps people discover seasonal anime, track what they watch and find recommendations inside conversations. A reader can open a show mentioned in a post, save it without leaving the discussion, then join a thread for an episode. This is the main flow to demonstrate and protect when changing the app.
 
 **Current state** — Local Google and Discord authentication passed with separate accounts on the recreated development database. The [M2 test record](docs/DEVELOPMENT.md#m2-verification-and-regression-checks) covers the reply and 404 fixes. Hosted staging, recovery and launch remain open.
@@ -32,7 +34,7 @@ Checked items describe code in the repository. See [verification evidence](#evid
 |---|---|---|
 | Provider fallback | Tenrai and stored snapshots are available. AniList is absent. | Confirm whether the second provider remains in scope. If retained, validate usage terms and exact MAL ID matching before integration. |
 | Discovery layout | The trending section uses grid row three and season options are dynamic. | Recheck short, filtered grids and narrow screens. |
-| Catalogue results | Tenrai supplies global ranks and filters before pagination. Episode lists load a single numbered page on demand. | Check browser recovery after service outages. |
+| Catalogue results | Tenrai supplies global ranks and filters before pagination. Episode lists load a single numbered page on demand. | Repeat the local outage and recovery checks on staging. |
 | Account settings | Private account details, default feed sort and watchlist layout are available. | Check preferences on shared devices after switching accounts. |
 | Product measurement | The app has error monitoring code. The discussion-to-save conversion is unmeasured. | Define privacy-conscious aggregate counts for preview opens and saves originating from previews. |
 
@@ -43,7 +45,9 @@ Work through these checks in milestone order. Record the date, environment and r
 - [ ] **M0–M1** — Confirm provider permissions and quotas, reproduce a clean build, check the Ice layout at all five target widths and deploy an isolated preview.
 - [x] **M2 local** — Both providers, onboarding, isolation, session revocation, expiry and deletion tested.
 - [ ] **M2 hosted** — Verify callbacks and provider revocation on isolated staging.
-- [ ] **M3–M4** — Test real seasonal and episode data through an outage. Connect Upstash and R2 in staging. Verify image publishing, rejected uploads and abandoned-file cleanup.
+- [x] **M3 local** — Tested cached and unavailable pages and recovery during simulated Tenrai and Redis outages.
+- [x] **M4.1–4.4 local** — Verified database setup, creation limits, roles, privacy, directory filtering and pagination.
+- [ ] **M4.5–4.9** — Review feeds and sorting, draft recovery and post controls. Connect Upstash and R2 in staging. Verify image publishing, rejected uploads and abandoned-file cleanup. Complete branch review and CI.
 - [ ] **M5–M6** — Exercise a 1,000-comment conversation under load, concurrent votes and episode creation. Test saving a tagged anime on mobile and tracking a show with an unknown episode count.
 - [ ] **M7–M8** — Verify moderator boundaries, new-account limits, Redis failure behavior, notifications, cron execution and Sentry delivery. Complete accessibility, performance and policy reviews.
 - [ ] **M9** — Verify deployment rollback and restore an encrypted backup into an isolated database. Confirm the production domain, review starter content and complete the planned 50-person beta before wider release.
@@ -69,8 +73,8 @@ Work through these checks in milestone order. Record the date, environment and r
 | Local app connected to Neon | Verified from one development machine. Three migrations recorded and 30 visible posts returned. |
 | Google OAuth | The initial token exchange failed with `invalid_client`. After replacing the secret and restarting, Google returned to Anivio's username onboarding screen. A read-only Neon check changed from no linked Google account or active session to a linked account with an unexpired session. |
 | Onboarding and persistence | Google and Discord had distinct users with one active session and one saved show each. The earlier disposable account was anonymized, including its post and seven comments. |
-| TypeScript and Vitest | Strict type checking and all 12 tests passed. |
-| Browser tests | All six Chrome tests passed on isolated PGlite. The suite checks concurrent replies, nested replies, profile deletion, private list status codes and accessibility. |
+| TypeScript and Vitest | Strict type checking and all 41 tests passed at M4.4. |
+| Browser tests | All 13 Chrome journeys passed on isolated PGlite, including membership rollback, role isolation, directory filters, joined-state persistence and accessibility. |
 | Production | Hosted OAuth, uploads, telemetry, rate limiting, recovery and release checks remain open. |
 
 ## 2. Run the project
@@ -150,7 +154,7 @@ The selected Ice theme uses midnight surfaces, pale ice-blue actions, a pixel wo
 
 The poster grid uses 2 columns below 640 px, 3 from 640, 4 from 768, 5 from 1024 and 6 from 1280. Discussion layouts use a 680 px column and 300 px sidebar. The detail layout allows a 720 px reading column. Reduced-motion styles, keyboard focus, loading, error and missing-page states are present. Verify mobile and keyboard behavior after any layout change.
 
-Season and page select a provider collection. Genre, status and sort operate on the returned page. The grid places trending discussions on row three. A reply form disables submission while pending. Matching retries within 30 seconds under the same parent create one reply. Deleted profiles and inaccessible watchlists return HTTP 404.
+Tenrai applies genre, status and sort before pagination. The preview filters and sorts the sample collection before slicing pages. The grid places trending discussions on row three. A reply form disables submission while pending. Matching retries within 30 seconds under the same parent create one reply. Deleted profiles and inaccessible watchlists return HTTP 404.
 
 ### Identity, communities and writing
 
@@ -205,6 +209,7 @@ flowchart TD
 | `src/app/[[...path]]/page.tsx` | Route dispatch, metadata, navigation, server queries, page composition, feeds and thread rendering. Main shared editing hotspot. |
 | [Layout](src/app/layout.tsx), [styles](src/app/style.css), [Sky](src/components/Sky.tsx), [Pixel](src/components/Pixel.tsx) | Fonts, tokens, breakpoints and the Ice identity. The loading skeleton lives in `src/components/Loading.tsx`. |
 | [Interactive](src/components/Interactive.tsx) | Search suggestions, save dialog, spoiler reveal, anime previews, filters and posters. |
+| [Directory](src/components/CommunityDirectory.tsx), [queries](src/modules/directory.ts), [membership](src/modules/membership.ts), [creation](src/modules/community.ts) | Community search, scope filters, cursor navigation, membership counts, role authorization and creation limits. |
 | [Editor](src/components/Editor.tsx), [LazyEditor](src/components/LazyEditor.tsx), [Document](src/components/Document.tsx), [Upload](src/components/Upload.tsx) | Authoring, deferred editor loading, safe rendering and image selection. |
 | [Auth](src/auth.ts), [database](src/lib/db.ts), [limits](src/lib/limits.ts) | Identity, database selection, parameterized SQL, transactions and Redis token buckets. Drizzle supplies the Auth.js adapter. Most product queries use SQL through `q` and `atomic`. |
 | [Actions](src/modules/actions.ts) | `act` dispatches form operations, `save` handles private tracking and `reveal` retrieves protected content. Check authorization here even when a button is hidden. |
@@ -320,7 +325,7 @@ Preserve the M0–M9 order for release decisions. Each row separates existing wo
 | M1 · Foundation | Next.js, Ice shell, grid, SQL migrations and CI definition | Verify clean builds, responsive screens and preview deployment. |
 | M2 · Identity | Local Google and Discord sessions, profile settings, private lists and deletion verified | Validate both callbacks and external provider revocation in staging. |
 | M3 · Discovery | Seasons, global ranks, filters, snapshots, episode pages, watchlist progress, outage recovery and local accessibility and layout audit | Verify mobile 4G performance and manual accessibility before release. |
-| M4 · Publishing | Communities, editor, drafts, mentions, media handlers | Verify signed uploads end to end, rejected files, orphan cleanup and cross-user isolation. |
+| M4 · Publishing | Community creation, roles and directory verified locally. Feed, editor, drafts, mentions and media handlers exist. | Start with M4.5 feed sorting and pagination. Verify composer recovery, signed uploads, cleanup and content controls before integration. |
 | M5 · Discussion | Thread paths, voting, ranking, spoiler reveal and branch navigation | Verify order, concurrent writes and hosted latency under load. |
 | M6 · Tracking | Private lists, previews, tagged posts and episode reuse | Test mobile preview accessibility, remote titles, unknown episode totals and concurrent thread creation. |
 | M7 · Safety | Reports, filtering, scoped review, administrator actions and audit protections | Test cross-community denial, abuse paths, Redis limits and all visibility surfaces. |
