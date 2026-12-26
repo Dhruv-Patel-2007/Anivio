@@ -6,6 +6,7 @@ import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { migrations, seed } from "../../scripts/seed.mjs";
 import { insertCommunity } from "@/modules/community";
 import { membershipCases } from "./membershipCases";
+import { communityPage, directoryFilters, pageSize } from "@/modules/directory";
 test("seed, ranking, depth cap and duplicate vote constraint", async () => {
   const db = new PGlite({ extensions: { ltree, citext, pg_trgm } });
   try {
@@ -18,6 +19,55 @@ test("seed, ranking, depth cap and duplicate vote constraint", async () => {
           (await tx.query<Record<string, unknown>>(statement, args)).rows,
       ),
     );
+    await db.transaction(async (tx) => {
+      const [alice] = (
+        await tx.query<{ id: string }>(
+          "select id from users where username='GroupAlice'",
+        )
+      ).rows;
+      const lookup = (
+        params: Record<string, string>,
+        viewer: string | null = alice.id,
+      ) =>
+        communityPage(
+          async (statement, ...args) =>
+            (await tx.query<Record<string, unknown>>(statement, args)).rows,
+          viewer,
+          directoryFilters(params),
+        );
+      expect(
+        (await lookup({ scope: "joined" })).items.map((c) => c.slug),
+      ).toEqual(["group-one"]);
+      expect((await lookup({ scope: "joined" }, null)).items).toHaveLength(0);
+      expect(
+        (await lookup({ q: "/c/GROUP", scope: "discover" })).items.map(
+          (c) => c.slug,
+        ),
+      ).toEqual(["group-two"]);
+      await tx.query(
+        "insert into communities(slug,name,description,created_by) select 'round-'||n,'Tie','Find 100%_here',$1 from generate_series(1,27) n",
+        [alice.id],
+      );
+      const follow = (url: string) =>
+        lookup(
+          Object.fromEntries(new URL(url, "http://localhost").searchParams),
+        );
+      for (const sort of ["name", "popular", "new"]) {
+        const first = await lookup({ sort, q: "100%_HERE" });
+        expect(first.items).toHaveLength(pageSize);
+        expect(first.prev).toBeNull();
+        const second = await follow(first.next!);
+        const last = await follow(second.next!);
+        expect(last.next).toBeNull();
+        expect(
+          new Set(
+            [...first.items, ...second.items, ...last.items].map((c) => c.id),
+          ).size,
+        ).toBe(27);
+        expect((await follow(second.prev!)).items).toEqual(first.items);
+        expect((await follow(last.prev!)).items).toEqual(second.items);
+      }
+    });
     const [creator] = (
       await db.query<{ id: string }>(
         "insert into users(username) values('Creator') returning id",

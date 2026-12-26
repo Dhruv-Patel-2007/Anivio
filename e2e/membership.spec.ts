@@ -15,7 +15,7 @@ test("expired sign-in rolls back an optimistic join in the directory", async ({
   await page.goto("/communities");
   const join = page.getByRole("button", { name: "Join Anime", exact: true });
   await expect(join).toBeVisible();
-  const row = page.locator(".row").filter({ has: join });
+  const row = page.locator(".community-card").filter({ has: join });
   const count = await row.locator("[aria-live]").innerText();
   await page.context().clearCookies();
   await join.click();
