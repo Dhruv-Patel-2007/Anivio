@@ -16,6 +16,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { canModerate, setCommunityRole, setMembership } from "./membership";
+import { canEditPost } from "./controls";
 
 export async function changeMembership(
   expectedUser: string,
@@ -299,7 +300,13 @@ export async function act(f: FormData) {
       if (op === "read")
         await run("update notifications set seen=true where recipient=$1", uid);
       if (op === "post" || op === "edit") {
-        if (!body || Buffer.byteLength(body) > 50000) throw Error();
+        if (
+          !body ||
+          Buffer.byteLength(body) > 50000 ||
+          title.length < 3 ||
+          title.length > 300
+        )
+          throw Error();
         const c = await one("select * from communities where slug=$1", slug);
         if (
           !c ||
@@ -329,15 +336,7 @@ export async function act(f: FormData) {
             id,
             c.id,
           );
-          if (
-            !p ||
-            (!(await can(c.id)) &&
-              (p.locked ||
-                p.status !== "published" ||
-                p.author_id !== uid ||
-                Date.now() - Number(new Date(p.created_at)) > 86400000))
-          )
-            throw Error();
+          if (!p || !canEditPost(p, uid, await can(c.id))) throw Error();
           await run(
             "update posts set title=$1,content_text=$2,is_spoiler=$3,edited_at=now() where id=$4",
             title,
@@ -539,6 +538,7 @@ export async function act(f: FormData) {
               );
           }
         } else {
+          if (!target) throw Error();
           if (op === "remove" && target.author_id === uid)
             await run(
               "update " + table + " set status='removed' where id=$1",
@@ -553,6 +553,7 @@ export async function act(f: FormData) {
                 target.author_id,
               );
             } else if (op === "lock" || op === "pin") {
+              if (comment) throw Error();
               const col = op === "lock" ? "locked" : "pinned";
               await run(
                 "update posts set " + col + "=not " + col + " where id=$1",
