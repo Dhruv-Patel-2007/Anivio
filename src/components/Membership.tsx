@@ -84,6 +84,8 @@ export function ModeratorForm({
   viewer: string;
   community: string;
 }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const [message, submit, pending] = useActionState(
     changeRole.bind(null, viewer, community),
     "",
@@ -111,7 +113,9 @@ export function ModeratorForm({
             <option value="member">Member</option>
           </select>
         </label>
-        <button disabled={pending}>{pending ? "Saving…" : "Save role"}</button>
+        <button disabled={!ready || pending}>
+          {pending ? "Saving…" : "Save role"}
+        </button>
         <span role="status">{message}</span>
       </form>
     </details>

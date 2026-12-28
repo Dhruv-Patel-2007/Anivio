@@ -88,8 +88,10 @@ describe("M5-M6 discussion and tracking invariants", () => {
       ).rows;
 
       // Add 991 more root comments -> 1,000 total comments in thread.
+      // Place bulk rows slightly after the initial comments so chain[0] and
+      // shadowComment always appear on page 1 regardless of UUID sort order.
       await db.query(
-        "insert into comments(post_id,author_id,path,depth,content) select $1,$2,nextval('comment_path_seq')::text::ltree,1,'bulk-'||n from generate_series(1,991) n",
+        "insert into comments(post_id,author_id,path,depth,content,created_at) select $1,$2,nextval('comment_path_seq')::text::ltree,1,'bulk-'||n,now()+interval '1 second' from generate_series(1,991) n",
         [postId, bobId],
       );
       expect(
