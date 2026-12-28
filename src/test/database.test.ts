@@ -6,6 +6,7 @@ import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { migrations, seed } from "../../scripts/seed.mjs";
 import { insertCommunity } from "@/modules/community";
 import { membershipCases } from "./membershipCases";
+import { feedCases } from "./feedCases";
 import { communityPage, directoryFilters, pageSize } from "@/modules/directory";
 test("seed, ranking, depth cap and duplicate vote constraint", async () => {
   const db = new PGlite({ extensions: { ltree, citext, pg_trgm } });
@@ -143,6 +144,12 @@ test("seed, ranking, depth cap and duplicate vote constraint", async () => {
     ).rejects.toThrow(/rewritten/);
     await vote();
     await expect(vote()).rejects.toThrow(/duplicate/);
+    await db.transaction((tx) =>
+      feedCases(
+        async (statement, ...args) =>
+          (await tx.query<Record<string, unknown>>(statement, args)).rows,
+      ),
+    );
   } finally {
     await db.close();
   }
