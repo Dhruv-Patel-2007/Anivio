@@ -75,6 +75,7 @@ export default function Editor({
   shows,
   uploads,
 }: Props) {
+  const [uploading, setUploading] = useState(false);
   const key = "draft:" + viewer + ":" + slug + ":" + (edit || "new");
   const base: Draft = {
     title: initialTitle,
@@ -240,7 +241,7 @@ export default function Editor({
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!editor || busy) return;
+    if (!editor || busy || uploading) return;
     const data = new FormData(event.currentTarget);
     data.set("document", JSON.stringify(editor.getJSON()));
     data.set("expectedUser", viewer);
@@ -405,7 +406,11 @@ export default function Editor({
       )}
       {uploads && (
         <>
-          <Upload />
+          <Upload
+            pending={setUploading}
+            disabled={busy}
+            spoiler={draft.spoiler}
+          />
           <small>
             Images are for non-spoiler posts only. Reattach them after restoring
             a draft.
@@ -427,7 +432,7 @@ export default function Editor({
       </small>
       {error && <p role="alert">{error}</p>}
       <div className="line">
-        <button className="primary" disabled={!editor || busy}>
+        <button className="primary" disabled={!editor || busy || uploading}>
           {busy ? "Publishing…" : "Publish"}
         </button>
         {status && (

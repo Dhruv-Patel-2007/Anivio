@@ -344,7 +344,11 @@ async function PageContent({ params, searchParams }: Params) {
               width={m.width}
               height={m.height}
               alt={m.alt_text}
-              src={process.env.R2_PUBLIC_URL + "/" + m.storage_key}
+              src={
+                process.env.R2_PUBLIC_URL
+                  ? process.env.R2_PUBLIC_URL + "/" + m.storage_key
+                  : "/api/media?id=" + m.id
+              }
             />
           ))}
           <div className="line">

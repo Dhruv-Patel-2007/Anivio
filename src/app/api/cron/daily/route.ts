@@ -1,3 +1,4 @@
+import { expireUploads } from "@/modules/attachments";
 import { catalog } from "@/modules/metadata";
 import { cleanup } from "@/modules/media";
 import { q } from "@/lib/db";
@@ -7,9 +8,7 @@ export async function POST(req: Request) {
     req.headers.get("authorization") !== "Bearer " + process.env.CRON_SECRET
   )
     return new Response(null, { status: 403 });
-  await q(
-    "with expired as (delete from uploads where created_at<now()-interval '24 hours' returning storage_key) insert into jobs(kind,payload) select 'cleanup',jsonb_build_object('key',storage_key) from expired",
-  );
+  await expireUploads(q);
   await q(
     "update audit_log set ip_hash=null where ip_hash is not null and created_at<now()-interval '30 days'",
   );
