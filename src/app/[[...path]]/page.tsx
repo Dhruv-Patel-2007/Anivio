@@ -15,6 +15,7 @@ import {
 import { catalog, Show, seasonOptions } from "@/modules/metadata";
 import { act } from "@/modules/actions";
 import { canCreateCommunity } from "@/modules/community";
+import { canEditPost, isUuid } from "@/modules/controls";
 import {
   feedPage,
   feedSorts,
@@ -93,8 +94,12 @@ const policies: Record<string, string> = {
     "Share only content you have permission to publish. Follow community rules. Moderators may remove material that breaks these rules.",
 };
 export default async function Page(props: Params) {
-  // Resolve missing profiles, shows and episode numbers before committing HTTP 200.
-  if (["u", "anime"].includes((await props.params).path?.[0] ?? ""))
+  // Resolve missing profiles, shows, episode numbers and edit guards before committing HTTP 200.
+  const path = (await props.params).path || [];
+  if (
+    ["u", "anime"].includes(path[0] ?? "") ||
+    (path[0] === "c" && path[2] === "submit")
+  )
     return PageContent(props);
   return (
     <Suspense fallback={<Loading />}>
@@ -356,7 +361,7 @@ async function PageContent({ params, searchParams }: Params) {
           <div className="line">
             {actions(p)}
             <a href={dest}>{p.comment_count} replies</a>
-            {(mod(c) || (c?.role && p.author_id === uid)) && (
+            {(mod(c) || c?.role) && canEditPost(p, uid, mod(c)) && (
               <a href={"/c/" + p.slug + "/submit?edit=" + p.id}>Edit</a>
             )}
             {mod(c) && (
@@ -777,16 +782,25 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
       if (c && sub === "submit") {
         if (!uid) redirect("/auth/signin?back=" + encodeURIComponent(url));
         if (!c.role && !(s.edit && mod(c))) notFound();
+        if (s.edit && !isUuid(s.edit)) notFound();
         const [p] = s.edit
           ? await q(
-              "select * from visible_posts where id=$1 and community_id=$2 and (author_id=$3 or $4::boolean)",
+              "select * from visible_posts where id=$1 and community_id=$2",
               s.edit,
               c.id,
-              uid,
-              mod(c),
             )
           : [];
-        if (s.edit && !p) notFound();
+        if (s.edit && (!p || !canEditPost(p, uid, mod(c)))) notFound();
+        const [latest] = p
+          ? [p]
+          : await q(
+              "select id from posts where author_id=$1 and community_id=$2 order by created_at desc,id desc limit 1",
+              uid,
+              c.id,
+            );
+        const draftVersion = p
+          ? new Date(p.edited_at || p.created_at).toISOString()
+          : String(latest?.id || "none");
         return (
           <form className="stack reading" action={act}>
             <h1>
@@ -804,6 +818,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
             />
             <Editor
               slug={uid + ":" + key + ":" + (p?.id || "new")}
+              version={draftVersion}
               initial={p?.content}
               shows={(await catalog("season/now")).items}
             />
@@ -1210,8 +1225,8 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
           )
         ) : search && s.tab === "Comments" ? (
           await comments(
-            "not is_spoiler and content ilike $1",
-            "%" + query + "%",
+            "not is_spoiler and strpos(lower(content),lower($1))>0",
+            query,
           )
         ) : (
           <>
