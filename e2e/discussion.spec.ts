@@ -166,17 +166,27 @@ test("mobile anime preview, private watchlist isolation, and episode thread reus
     const privateList = await pageB.goto("/u/" + aliceName + "/watchlist");
     expect(privateList?.status()).toBe(404);
 
-    // Alice starts an episode thread and Bob sees the same existing thread (no duplicate).
+    // Alice starts an episode thread (if not already present) and Bob sees the exact same thread.
     await pageA.goto(`/anime/${show.id}/episodes/1`);
-    await pageA
-      .getByRole("button", { name: "Start episode discussion" })
-      .click();
+    const startBtn = pageA.getByRole("button", {
+      name: "Start episode discussion",
+    });
+    await startBtn.or(pageA.getByText("Conversation")).first().waitFor();
+    if (await startBtn.count()) await startBtn.click();
     await expect(pageA.getByText("Conversation")).toBeVisible();
+    const threadHref = await pageA
+      .locator('a[href^="/c/episodes/p/"]')
+      .first()
+      .getAttribute("href");
+    expect(threadHref).toMatch(/^\/c\/episodes\/p\/[a-f0-9-]+$/i);
     await pageB.goto(`/anime/${show.id}/episodes/1`);
     await expect(pageB.getByText("Conversation")).toBeVisible();
     await expect(
       pageB.getByRole("button", { name: "Start episode discussion" }),
     ).toHaveCount(0);
+    await expect(
+      pageB.locator('a[href^="/c/episodes/p/"]').first(),
+    ).toHaveAttribute("href", threadHref!);
 
     // Alice clicks +1 episode and confirms the modal input reflects the updated count.
     await pageA.locator("main > button[aria-label^='Edit ']").click();
