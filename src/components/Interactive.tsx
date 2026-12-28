@@ -329,6 +329,7 @@ export function Tag({ show, entry }: { show: Show; entry?: Row }) {
     <>
       <button
         className="tag"
+        disabled={!mounted}
         onMouseEnter={(e) => preview(e.currentTarget)}
         onMouseLeave={dismiss}
         onClick={() => {
