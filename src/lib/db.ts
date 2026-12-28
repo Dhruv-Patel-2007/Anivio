@@ -7,12 +7,13 @@ import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { citext } from "@electric-sql/pglite/contrib/citext";
 import { migrations, seed } from "../../scripts/seed.mjs";
 // Opt in only for a local session where the OS resolver refuses Neon.
-const localResolver = process.env.NODE_ENV === "development" && process.env.ANIVIO_NEON_DNS;
+const localResolver =
+  process.env.NODE_ENV === "development" && process.env.ANIVIO_NEON_DNS;
 function connect(url: string) {
   const endpoint = new URL(url);
   if (!localResolver || !endpoint.hostname.endsWith(".neon.tech"))
     return postgres(url, { prepare: false });
-  const resolver = new Resolver({timeout: 3500, tries: 2});
+  const resolver = new Resolver({ timeout: 3500, tries: 2 });
   resolver.setServers([localResolver]);
   endpoint.searchParams.set("sslmode", "verify-full");
   return postgres(endpoint.href, {
@@ -23,10 +24,15 @@ function connect(url: string) {
       const [address] = await resolver.resolve4(endpoint.hostname);
       // The driver retains the original hostname for SNI and TLS verification.
       return new Promise<postgres.SocketLike>((resolve, reject) => {
-        const socket = createConnection({ host: address, port: Number(endpoint.port || 5432) });
+        const socket = createConnection({
+          host: address,
+          port: Number(endpoint.port || 5432),
+        });
         socket.once("error", reject);
         // Socket.end has separate overloads for no data and a byte buffer.
-        socket.once("connect", () => resolve(socket as unknown as postgres.SocketLike));
+        socket.once("connect", () =>
+          resolve(socket as unknown as postgres.SocketLike),
+        );
       });
     },
   });
