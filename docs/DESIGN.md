@@ -182,7 +182,7 @@ In dark interfaces, elevation is communicated through surface brightness and bor
 | **SearchBox** | Client | Search input icon, text field, clear button, dropdown listbox | Default, Active typing, Loading spinner, Results | Debounces input by 300ms. Fully navigable with Arrow keys and Enter. |
 | **EpisodeList** | Server | Table of episode rows: number, title, air date, discussion thread badge | Populated, Airing today, Empty | Rows link directly to episode discussion threads. |
 | **PostCard** | Server | Community icon/name, Author, timestamp, Title, excerpt, Tag cards, VoteControl, Comment count | Default, Sticky (pinned), Removed placeholder, Filtered | Pinned posts display cyan pin icon. Removed posts preserve thread continuity. |
-| **PostEditor** | Client | Title field, Tiptap toolbar, editor canvas, Image upload strip, Spoiler toggle, Submit CTA | Pristine, Dirty, Uploading, Pending, Error | Restricts formatting to approved schema. Warns if navigating away with unsaved draft. |
+| **PostEditor** | Client | Title, formatting buttons, editor, preview, optional images, spoiler checkbox and Publish | New, saved, restored, storage unavailable, publishing, error | Show draft status beside the actions. Confirm discard and retain work on publish errors. |
 | **CommentTree** | Server | Server-assembled nested tree of comments with vertical guide lines | Loading, Populated, Empty | Emits semantic `<ul>` and `<li>` structure for accessibility. |
 | **CommentNode** | Client | Avatar, username, timestamp, content body, VoteControl, Reply trigger, Collapse toggle | Default, Collapsed, Spoiler, Deleted, Pending | Clicking indent guide collapses comment subtree. |
 | **CommentComposer** | Client | Textarea, spoiler checkbox, character counter, Submit button | Default, Active, Submitting, Error | Optimistically adds comment into local tree while server action processes. |
@@ -244,7 +244,8 @@ Discover uses the Ice layout above. The following layout applies to the feed.
 
 ### 7. Post Composer (`/c/[slug]/submit`)
 - **Layout**: Single column (720px centered) with live preview toggle.
-- **Above the Fold**: Target community selector, title input, Tiptap formatting toolbar, editor body.
+- The heading identifies the target community. Preview shows the title, formatted text, anime labels and a spoiler notice when selected. Edit returns to the same document.
+- Type `@` or use Tag anime. Show up to six matches. Use arrows and Enter to insert at the cursor, Escape to dismiss or select a title directly. Announce the selected title.
 - **Mobile Behavior**: Toolbar collapses into an overflow horizontal scrolling strip.
 
 ### 8. User Profile (`/u/[username]`)

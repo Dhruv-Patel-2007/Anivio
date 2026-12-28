@@ -5,6 +5,8 @@
 
 ## Ice implementation notes
 
+M4.6 browser tests switch between disposable accounts in a single tab. Keep cookies in memory and exclude browser storage and drafts from logs. On a shared machine, discard private drafts before handing over the browser. Session storage separates drafts in the UI but remains accessible to someone with access to the same browser profile. A storage warning means the latest changes may be lost on reload.
+
 For browser regressions use a clean copy without environment files, unset inherited service credentials and use a dedicated port with server reuse disabled. The account test deletes a temporary user. Confirm `/u/[username]` returns 200 before deletion, then 404 for the deleted profile and its watchlist. Confirm another visitor gets 404 for a private list. For Discord, keep the issuer set to `https://discord.com` and use the same registered hostname throughout the flow. Never log callback parameters or session cookies.
 
 Local preview uses in-memory PGlite when DATABASE_URL is absent in development. Data resets on restart. Set LIVE_METADATA=true for live local reads. Configure DATABASE_URL, AUTH_SECRET, both OAuth providers and Upstash for staging. Apply pnpm seed with DATABASE_URL exported in the shell. Use a private R2 bucket with a delivery endpoint restricted to the posts/ prefix. Deny public access to staging/, configure same-origin PUT CORS and expire staged objects after 24 hours. Schedule an authenticated POST to /api/cron/daily for cleanup. Use Tenrai only with timestamped snapshots. Tests use pnpm test and pnpm exec playwright test. Provider terms, hosting limits, backups, Sentry, R2 and production monitoring must be verified before launch. Cost estimates below are planning assumptions.
