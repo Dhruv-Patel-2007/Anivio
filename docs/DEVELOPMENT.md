@@ -27,6 +27,14 @@ Strict TypeScript and 41 Vitest tests passed. PGlite covered 27 communities with
 
 All 13 Chrome journeys passed on the final credential-free preview run with one worker and a four-minute per-test timeout. The development health check recovered after a transient Redis failure and a local DNS resolution failure. The local server used the existing process-only Neon DNS fallback for the final signed-out checks.
 
+### M4.5 discussion feeds
+
+The endpoint identity check passed on dev-m4 using the process-only DNS fallback after local DNS failed. Read-only queries returned 30 global posts and five Anime posts for each of Hot, New and Best. No migration or reseed was needed.
+
+Run `src/test/feedCases.ts` through the Vitest database suite. The same cases passed on dev-m4 using connection-local temporary tables and a temporary visibility view in a rolled-back transaction. They cover an empty feed, 65 visible posts over three pages, ties, pins, reverse navigation, malformed and out-of-scope cursors, filtered and removed posts, shadow bans and protected media, tags and bodies.
+
+Strict TypeScript, 41 Vitest tests and 15 Chrome journeys passed. The isolated optimized build passed with an estimated 145,766 gzip bytes for the shared app route. Run `e2e/feed.spec.ts` only on a disposable PGlite preview. It checks mobile sort selection after reload, pinned order, locking, raw response and DOM protection across both feeds and a thread, plus explicit reveal and hide.
+
 ## M2 verification and regression checks
 
 Google and Discord sign-in, onboarding and watchlist persistence were verified locally on an isolated Neon branch. Each provider had a different owner, one active session and one saved title. Earlier tests covered logout, expiry, cleanup and account anonymization before that branch was recreated. Hosted OAuth callbacks and external provider revocation still need verification.

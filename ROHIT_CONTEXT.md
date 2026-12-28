@@ -1,6 +1,6 @@
-# Anivio team handover · Rohit · Through M4.4
+# Anivio team handover · Rohit · Through M4.5
 
-**Start with the discussion feed in M4.5.** M3 is on `main` through [PR #4](https://github.com/Dhruv-Patel-2007/Anivio/pull/4). The community changes through M4.4 are committed locally on `feat/m4-communities`. At this handover they have not been pushed or merged. A checkout of `main` alone will lack these changes.
+**Next up is M4.6 composer and draft recovery.** M3 merged through [PR #4](https://github.com/Dhruv-Patel-2007/Anivio/pull/4). The M4.4 handover is on `feat/m4-communities` at `f8890e8`. M4.5 was verified and committed locally on that branch.
 
 Anivio connects seasonal anime discovery, private watchlists and community discussions. The demo should let someone find a show in a post, save it without leaving the conversation and resume tracking it later.
 
@@ -15,6 +15,7 @@ Anivio connects seasonal anime discovery, private watchlists and community discu
 | M4.2 · Creation | Added field-specific errors, draft preservation and owner assignment. Require a 72-hour-old account and allow two creations in a rolling seven-day window. | Try an existing slug, correct it and resubmit. The name and description should survive. |
 | M4.3 · Membership | Added reversible Join and Leave controls, count reconciliation, owner-managed moderator roles and scoped moderation checks. | A moderator in one community cannot moderate another. Only ordinary members can leave directly. A failed join restores the prior state. |
 | M4.4 · Directory | Added responsive cards, case-insensitive name, slug and description search, All, Joined and Discover filters, three sorts, unified search and 12-result pages. | Search for `c/manga`. Join from Discover, check Joined, leave, then reload. A second account should retain its own list. |
+| M4.5 · Discussion feeds | Added scoped Previous and Next links, pin-first Hot, New and Best ordering, and server-side spoiler protection. | Switch sort on both feeds, reload and check the selected link. Reveal and hide a protected post. |
 
 The repository history also credits Dhruv for account settings, discovery refinements and earlier pagination work. See [his handover](CONTEXT2.md) for that history and [the shared guide](CONTEXT.md) for the full application map.
 
@@ -25,6 +26,7 @@ The repository history also credits Dhruv for account settings, discovery refine
 | Creation and setup | `67a9064` | `7d46af6` | `8bc37c2` |
 | Membership and roles | `cd4de77` | `a614ce1` | `f441ca0` |
 | Directory and search | `bca63f4` | `c1c18f3` | `49c76a5` |
+| Discussion feeds | `7af1480` | `7157a39` | [Verification](docs/DEVELOPMENT.md#m45-discussion-feeds) |
 
 ## Reproduce the latest checks
 
@@ -43,13 +45,12 @@ Open [Communities](http://localhost:3000/communities). Use two browser profiles 
 pnpm exec playwright test --workers=1 --timeout=240000
 ```
 
-**Latest results** — Strict TypeScript, 41 Vitest tests and 13 Chrome journeys passed. The browser suite used a credential-free preview. Read-only M4 directory checks found eight communities, one joined and seven discoverable for the test account. Temporary database role tests rolled back. The two populated directory views passed the selected automated accessibility checks. These results cover local development. Hosted verification is still open.
+**Latest results** — Strict TypeScript, 41 Vitest tests and 15 Chrome journeys passed. The build and bundle check passed at 145,766 estimated gzip bytes. All three sorts returned 30 global and five Anime posts on dev-m4. Temporary feed fixtures rolled back. The browser suite used a credential-free preview. Read-only M4 directory checks found eight communities, one joined and seven discoverable for the test account. Temporary database role tests rolled back. The two populated directory views passed the selected automated accessibility checks. These results cover local development. Hosted verification is still open.
 
 ## What remains
 
 | Stage | Next deliverable and acceptance check |
 |---|---|
-| **M4.5 · Feed** | Verify existing Hot, New and Best sorting on `/feed` and `/c/[slug]`. Add tests for pinned posts, tied scores, page boundaries, filtered content and spoiler-safe excerpts. Check mobile cards and empty feeds. |
 | M4.6 · Composer | Exercise Tiptap validation, preview, keyboard tagging and draft recovery. Confirm drafts stay separate across accounts, communities and edits. |
 | M4.7 · Media | Configure an isolated R2 bucket. Test signed uploads, file and alt-text rejection, ownership, publishing and abandoned upload cleanup. |
 | M4.8 · Content controls | Verify the author edit window, owner and moderator permissions, lock and pin behavior, and spoiler visibility through feeds, search and direct links. |
@@ -64,7 +65,7 @@ pnpm exec playwright test --workers=1 --timeout=240000
 
 - Feed rendering and pagination live in `src/app/[[...path]]/page.tsx`. Search for `const posts` and `activeSort`. Ranking and vote updates are in [actions.ts](src/modules/actions.ts). Coordinate edits to these shared files.
 - [Directory queries](src/modules/directory.ts), [directory UI](src/components/CommunityDirectory.tsx), [membership rules](src/modules/membership.ts) and [creation rules](src/modules/community.ts) cover M4.2–4.4.
-- [Directory tests](e2e/directory.spec.ts), [membership tests](e2e/membership.spec.ts) and [moderation tests](e2e/trust.spec.ts) provide examples for M4.5.
+- [Feed query](src/modules/feed.ts), [pagination cases](src/test/feedCases.ts) and [browser coverage](e2e/feed.spec.ts) document M4.5.
 - Suggested split for the next session: one teammate checks feed ordering and database queries, another checks mobile cards and accessibility, and the third writes cross-account tests. Agree on file ownership before editing.
 
 Never send credentials, OAuth downloads, cookies or database exports with this handover. Keep development and production separate. See [the configuration guide](CONTEXT.md#8-configuration-and-external-services) and [the milestone record](docs/DEVELOPMENT.md#m4-community-verification) for details.

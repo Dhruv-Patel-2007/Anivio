@@ -187,13 +187,13 @@ In dark interfaces, elevation is communicated through surface brightness and bor
 | **CommentNode** | Client | Avatar, username, timestamp, content body, VoteControl, Reply trigger, Collapse toggle | Default, Collapsed, Spoiler, Deleted, Pending | Clicking indent guide collapses comment subtree. |
 | **CommentComposer** | Client | Textarea, spoiler checkbox, character counter, Submit button | Default, Active, Submitting, Error | Optimistically adds comment into local tree while server action processes. |
 | **VoteControl** | Client | Upvote chevron, net score, Downvote chevron | Unvoted, Upvoted (orange), Downvoted (violet), Pending | Optimistic score update with instantaneous rollback upon server error. |
-| **SortTabs** | Server | Tab group: "Hot", "New", "Best" | Active (cyan bottom indicator), Inactive | URL-driven state via search parameters (`?sort=hot`). |
+| **SortTabs** | Server | Discussion order navigation with Hot, New and Best links | Ice underline and `aria-current="page"` | Use `?sort=Hot`, `?sort=New` or `?sort=Best`. Explain the active order and pin priority. Previous and Next retain the selected order. |
 | **CommunityHeader**| Server | Community name, slug, description, member count, JoinButton, sort bar | Default, Expanded description | Mobile caps description at 2 lines with an "Expand" toggle. |
 | **JoinButton** | Client | Button toggling membership | Unjoined (cyan outline), Joined (surface-3 filled), Pending | Optimistic toggle with server rollback. |
 | **WatchlistControl**| Client | Status dropdown (Watching, Completed, Dropped, Plan), Score (1-10), Episode counter | Default, Saving, Active | Reusable across Show Detail, Hover Cards, and Episode views. |
 | **ProfileHeader** | Server | Large avatar, username, karma pill, join date, Tab switcher | Default | Public profile header. |
 | **ImageUploader** | Client | Dropzone grid supporting up to 4 images, progress rings, alt text inputs | Idle, Dragover, Uploading, Done | Enforces 5MB limit and client-side WebP re-encoding validation. |
-| **SpoilerBlock** | Client | Obfuscated content container, "Contains Spoilers — Click to reveal" banner | Hidden (blurred), Revealed | Content is fully masked from DOM accessibility tree until toggled. |
+| **SpoilerBlock** | Client | Reveal spoiler and Hide spoiler toggle | Hidden, pending, revealed, unavailable with retry | Withhold protected text from initial HTML. Keep the toggle in place with `aria-expanded` and remove revealed text from the DOM when hidden. |
 | **ReportDialog** | Client | Modal dialog with reason radio group (Spam, Harassment, Spoilers, Other), optional note | Open, Submitting, Success | Accessible modal with focus lock and Escape dismissal. |
 | **ModerationQueue**| Server | Filter bar, list/table of flagged items, action triggers (Approve, Remove, Filter) | Default, Empty | Desktop renders as high-density table; mobile renders as action cards. |
 | **NotificationBell**| Client | Bell icon with unread count badge, popover listing notifications | Unread count > 0, No unread, Open | Badges use `--accent-magenta` with high contrast. |

@@ -1,6 +1,6 @@
 # Anivio | Team handover and implementation context
 
-**M4.4 handover · Three-person project**
+**M4.5 handover · Three-person project**
 
 Start with [Rohit’s short handover](ROHIT_CONTEXT.md) for the branch status, commit map, latest results and next tasks. This longer guide covers setup, architecture and release checks.
 
@@ -10,7 +10,7 @@ Anivio helps people discover seasonal anime, track what they watch and find reco
 
 ## Project progress at a glance
 
-M3 merged through PR #4. M4 uses a separate development project. The [M4 verification record](docs/DEVELOPMENT.md#m4-community-verification) covers database setup, community roles, membership isolation and directory browsing. Next, review the discussion feed and sorting in M4.5.
+M3 merged through PR #4. M4 uses a separate development project. The [M4 verification record](docs/DEVELOPMENT.md#m4-community-verification) covers database setup, community roles, membership isolation, directory browsing and ranked discussion feeds. Next, verify composer and draft recovery in M4.6.
 
 The [M3.7 verification record](docs/DEVELOPMENT.md#m37-outage-and-recovery-verification) covers simulated Tenrai and Redis failures. The [M3.8 audit](docs/DEVELOPMENT.md#m38-performance-accessibility-and-layout) covers poster loading, keyboard navigation, responsive layouts and remaining release checks.
 
@@ -47,7 +47,8 @@ Work through these checks in milestone order. Record the date, environment and r
 - [ ] **M2 hosted** — Verify callbacks and provider revocation on isolated staging.
 - [x] **M3 local** — Tested cached and unavailable pages and recovery during simulated Tenrai and Redis outages.
 - [x] **M4.1–4.4 local** — Verified database setup, creation limits, roles, privacy, directory filtering and pagination.
-- [ ] **M4.5–4.9** — Review feeds and sorting, draft recovery and post controls. Connect Upstash and R2 in staging. Verify image publishing, rejected uploads and abandoned-file cleanup. Complete branch review and CI.
+- [x] **M4.5 local** — Verified Hot, New and Best, bidirectional pagination, pinned posts and spoiler controls.
+- [ ] **M4.6–4.9** — Review draft recovery and post controls. Connect Upstash and R2 in staging. Verify image publishing, rejected uploads and abandoned-file cleanup. Complete branch review and CI.
 - [ ] **M5–M6** — Exercise a 1,000-comment conversation under load, concurrent votes and episode creation. Test saving a tagged anime on mobile and tracking a show with an unknown episode count.
 - [ ] **M7–M8** — Verify moderator boundaries, new-account limits, Redis failure behavior, notifications, cron execution and Sentry delivery. Complete accessibility, performance and policy reviews.
 - [ ] **M9** — Verify deployment rollback and restore an encrypted backup into an isolated database. Confirm the production domain, review starter content and complete the planned 50-person beta before wider release.
@@ -73,8 +74,8 @@ Work through these checks in milestone order. Record the date, environment and r
 | Local app connected to Neon | Verified from one development machine. Three migrations recorded and 30 visible posts returned. |
 | Google OAuth | The initial token exchange failed with `invalid_client`. After replacing the secret and restarting, Google returned to Anivio's username onboarding screen. A read-only Neon check changed from no linked Google account or active session to a linked account with an unexpired session. |
 | Onboarding and persistence | Google and Discord had distinct users with one active session and one saved show each. The earlier disposable account was anonymized, including its post and seven comments. |
-| TypeScript and Vitest | Strict type checking and all 41 tests passed at M4.4. |
-| Browser tests | All 13 Chrome journeys passed on isolated PGlite, including membership rollback, role isolation, directory filters, joined-state persistence and accessibility. |
+| TypeScript and Vitest | Strict type checking and all 41 tests passed at M4.5. |
+| Browser tests | All 15 Chrome journeys passed on isolated PGlite, including feed sorting, spoiler protection, membership rollback, role isolation, directory filters, joined-state persistence and accessibility. |
 | Production | Hosted OAuth, uploads, telemetry, rate limiting, recovery and release checks remain open. |
 
 ## 2. Run the project
@@ -325,7 +326,7 @@ Preserve the M0–M9 order for release decisions. Each row separates existing wo
 | M1 · Foundation | Next.js, Ice shell, grid, SQL migrations and CI definition | Verify clean builds, responsive screens and preview deployment. |
 | M2 · Identity | Local Google and Discord sessions, profile settings, private lists and deletion verified | Validate both callbacks and external provider revocation in staging. |
 | M3 · Discovery | Seasons, global ranks, filters, snapshots, episode pages, watchlist progress, outage recovery and local accessibility and layout audit | Verify mobile 4G performance and manual accessibility before release. |
-| M4 · Publishing | Community creation, roles and directory verified locally. Feed, editor, drafts, mentions and media handlers exist. | Start with M4.5 feed sorting and pagination. Verify composer recovery, signed uploads, cleanup and content controls before integration. |
+| M4 · Publishing | Community creation, roles, directory and discussion feeds verified locally. Editor, drafts, mentions and media handlers exist. | Start with M4.6 composer recovery, then verify publishing, signed uploads, cleanup and content controls before integration. |
 | M5 · Discussion | Thread paths, voting, ranking, spoiler reveal and branch navigation | Verify order, concurrent writes and hosted latency under load. |
 | M6 · Tracking | Private lists, previews, tagged posts and episode reuse | Test mobile preview accessibility, remote titles, unknown episode totals and concurrent thread creation. |
 | M7 · Safety | Reports, filtering, scoped review, administrator actions and audit protections | Test cross-community denial, abuse paths, Redis limits and all visibility surfaces. |

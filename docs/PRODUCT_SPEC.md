@@ -77,6 +77,8 @@ The public directory and the Communities tab of search share a results view. Sea
 
 - **`FR-010` (Community Creation - P0)** — After 72 hours, signed-in users can create up to two communities per rolling seven days with a unique slug (`^[a-z0-9-]+$`, 3–24 chars), display name and description. The creator becomes the owner. Before 72 hours, show the age requirement, community directory and a posting shortcut for c/anime members. The age rule applies only to creating communities.
 - **`FR-011` (Community Feed - P0)**: Route `/c/[slug]` displaying community header, rules sidebar, sort tabs (`Hot`, `New`, `Best`), and keyset-paginated post feed.
+
+  Both community pages and `/feed` put pins first. Hot balances votes and age, New follows publication time and Best rewards high approval backed by more votes. A valid URL sort overrides the saved preference, which defaults to Hot. Changing sort returns to page one. Readers can move both ways in groups of 30 and restart if a cursor expires. Titles remain public, so keep spoilers in the marked body. Readers can reveal and hide that text on the card or thread.
 - **`FR-012` (Membership Management - P0)** — Joining and leaving affect only the signed-in member. Repeating an action preserves the correct count. Show the expected state immediately and restore the previous state if the request fails. Owners may appoint or demote existing moderators and members in their own community. An owner cannot change their own role or assign ownership. Only ordinary members can leave through the membership control. Moderators must first return to member status.
 
 ### 2.5 Posts & Rich-Text Editor

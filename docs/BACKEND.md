@@ -19,7 +19,8 @@ This document is the authoritative backend specification for the Anivio Anime Co
 
 ### Release contracts
 
-- Feed navigation uses the last post ID as a cursor into the tuple of pinned state, ranking, creation time and UUID. Thread URLs accept branch and start for three-level subtrees and root pagination.
+- `src/modules/feed.ts` reads 31 visible rows to display 30. The cursor is the last UUID for `after` or first UUID for `before`. The anchor must still be visible in the same scope. Compare pinned state, rank, creation time and UUID in descending order. Reverse both query direction and returned slice for earlier pages. New omits rank. Hot computes a fallback from score and creation time for legacy zero ranks. Best uses the stored Wilson lower bound. Votes and pins can reorder a live feed between requests.
+- List queries project at most 300 characters and omit rich documents. Protected rows return null for body, document, media and tags. The reveal action validates kind and UUID, then rechecks visibility and the spoiler flag before returning plain text. Thread URLs accept branch and start for three-level subtrees and root pagination.
 - The third migration adds feed, comment, retention and moderation indexes and blocks audit rewrites, except expired IP hash redaction.
 - Daily cleanup supports authenticated GET for the hosting scheduler and POST for operations. A pending media cleanup job remains until the final post transaction claims the converted object.
 - Read access to the editor requires membership or moderator privileges and an author or scoped moderator check for existing posts. The mutation repeats authorization and locks the post.
