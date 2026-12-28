@@ -245,13 +245,13 @@ async function load(key: string): Promise<Result> {
           return cachedResult(old.payload, old.fetched_at);
         if (result.episodeRows.length)
           await q(
-            "insert into episodes(mal_id,episode_number,title,aired_at) select $1,episode_number,title,aired_at from jsonb_to_recordset($2::jsonb) as ep(episode_number int,title text,aired_at timestamptz) on conflict(mal_id,episode_number) do update set title=excluded.title,aired_at=excluded.aired_at,provider_fetched_at=now()",
+            "insert into episodes(mal_id,episode_number,title,aired_at) select $1,episode_number,title,aired_at from jsonb_to_recordset($2::text::jsonb) as ep(episode_number int,title text,aired_at timestamptz) on conflict(mal_id,episode_number) do update set title=excluded.title,aired_at=excluded.aired_at,provider_fetched_at=now()",
             Number(key.split("/")[1]),
             JSON.stringify(result.episodeRows),
           );
       }
       await q(
-        "insert into provider_snapshots(cache_key,provider,payload) values($1,$2,$3) on conflict(cache_key) do update set payload=excluded.payload,provider=excluded.provider,fetched_at=now()",
+        "insert into provider_snapshots(cache_key,provider,payload) values($1,$2,$3::text::jsonb) on conflict(cache_key) do update set payload=excluded.payload,provider=excluded.provider,fetched_at=now()",
         key,
         result.source,
         JSON.stringify(result),

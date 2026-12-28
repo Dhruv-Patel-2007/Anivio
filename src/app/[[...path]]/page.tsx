@@ -48,7 +48,6 @@ import {
 } from "lucide-react";
 import { Document } from "@/components/Document";
 import { enabled } from "@/modules/media";
-import Upload from "@/components/Upload";
 import Editor from "@/components/LazyEditor";
 export const dynamic = "force-dynamic";
 type Params = {
@@ -284,7 +283,7 @@ async function PageContent({ params, searchParams }: Params) {
     const missing = ids.filter((id) => !shows.some((a) => a.id === id));
     if (missing.length) {
       const snapshots = await q(
-        "select distinct on (obj->>'id') obj from provider_snapshots,jsonb_array_elements(payload->'items') obj where obj->>'id' in (select jsonb_array_elements_text($1::jsonb)) order by obj->>'id',fetched_at desc",
+        "select distinct on (obj->>'id') obj from provider_snapshots,jsonb_array_elements(payload->'items') obj where obj->>'id' in (select jsonb_array_elements_text($1::text::jsonb)) order by obj->>'id',fetched_at desc",
         JSON.stringify(missing),
       );
       shows.push(...snapshots.map((r) => r.obj));
@@ -782,43 +781,22 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
           : [];
         if (s.edit && !p) notFound();
         return (
-          <form className="stack reading" action={act}>
-            <h1>
-              {p ? "Edit" : "New"} post · {c.name}
-            </h1>
-            {hidden(p ? "edit" : "post", p?.id)}
-            <input type="hidden" name="slug" value={key} />
-            <input
-              name="title"
-              placeholder="Post title"
-              required
-              minLength={3}
-              maxLength={300}
-              defaultValue={p?.title}
-            />
-            <Editor
-              slug={uid + ":" + key + ":" + (p?.id || "new")}
-              initial={p?.content}
-              shows={(await catalog("season/now")).items}
-            />
-            {enabled && !p && (
-              <>
-                <Upload />
-                <small>
-                  Image attachments are available on non-spoiler posts only.
-                </small>
-              </>
-            )}
-            <label>
-              <input
-                type="checkbox"
-                name="spoiler"
-                defaultChecked={p?.is_spoiler}
-              />{" "}
-              Contains spoilers
-            </label>
-            <button className="primary">Publish</button>
-          </form>
+          <Editor
+            key={uid + ":" + key + ":" + (p?.id || "new")}
+            viewer={uid}
+            slug={key}
+            community={c.name}
+            edit={p?.id || ""}
+            initial={p?.content?.type ? p.content : undefined}
+            initialText={p?.content_text || ""}
+            initialTitle={p?.title || ""}
+            initialSpoiler={!!p?.is_spoiler}
+            uploads={enabled && !p}
+            shows={(await catalog("season/now")).items.map(({ id, title }) => ({
+              id,
+              title,
+            }))}
+          />
         );
       }
       return (

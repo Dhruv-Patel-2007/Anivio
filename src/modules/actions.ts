@@ -1,6 +1,7 @@
 "use server";
 import { allow } from "@/lib/limits";
 import { prepare } from "./media";
+import { storePost } from "./composer";
 import { parseDoc } from "./document";
 import {
   insertCommunity,
@@ -91,7 +92,7 @@ async function notifyMentions(
   ].slice(0, 5);
   if (names.length)
     await run(
-      "insert into notifications(recipient,post_id,message) select id,$1,'You were mentioned in a discussion' from users where lower(username::text) in (select jsonb_array_elements_text($2::jsonb)) and id<>$3 and id<>$4 and not is_deleted and exists(select from visible_posts where id=$1)",
+      "insert into notifications(recipient,post_id,message) select id,$1,'You were mentioned in a discussion' from users where lower(username::text) in (select jsonb_array_elements_text($2::text::jsonb)) and id<>$3 and id<>$4 and not is_deleted and exists(select from visible_posts where id=$1)",
       id,
       JSON.stringify(names),
       uid,
@@ -130,14 +131,82 @@ export async function createCommunity(
   redirect("/c/" + draft.slug);
 }
 
+export async function publishPost(f: FormData) {
+  const value = (key: string) => String(f.get(key) || "").trim();
+  const user = await viewer(),
+    expectedUser = value("expectedUser");
+  if (!user?.username || user.id !== expectedUser)
+    return {
+      error:
+        "Your account changed. Sign back in with the original account to publish.",
+    };
+  const slug = value("slug"),
+    edit = value("edit"),
+    title = value("title"),
+    spoiler = f.has("spoiler");
+  if (title.length < 3 || title.length > 300)
+    return { error: "Enter a title between 3 and 300 characters." };
+  let parsed;
+  try {
+    parsed = parseDoc(value("document"));
+  } catch {
+    return {
+      error: "Check the formatting and keep the document within 50 KB.",
+    };
+  }
+  if (!parsed.text) return { error: "Write a post before publishing." };
+  const young = Date.now() - Number(new Date(user.created_at)) < 86400000;
+  if (young && /https?:\/\//i.test(parsed.text))
+    return { error: "New accounts must wait a day to post links." };
+  if (!edit && !(await allow(user.id + ":post", young ? 1 : 5, 3600)))
+    return { error: "Posting limit reached. Please try again later." };
+  let pid = "";
+  try {
+    if (
+      f.has("upload") &&
+      (edit ||
+        spoiler ||
+        !(
+          await q(
+            "select 1 from community_members m join communities c on c.id=m.community_id where c.slug=$1 and m.user_id=$2",
+            slug,
+            user.id,
+          )
+        ).length)
+    )
+      return {
+        error: "Check membership and remove attachments from spoiler posts.",
+      };
+    const attach = edit ? null : await prepare(user.id, f);
+    // Redis can already hold a season when this development branch has no snapshots.
+    const season = parsed.ids.length ? (await catalog("season/now")).items : [];
+    await atomic(async (run) => {
+      pid = await storePost(
+        run,
+        user.id,
+        { ...parsed, expectedUser, title, slug, edit, spoiler },
+        (id) =>
+          season.find((show) => show.id === id)?.title ??
+          (demo ? sampleTitle(id) : undefined),
+      );
+      if (!edit) await notifyMentions(run, parsed.text, pid, user.id);
+      await attach?.(run, pid);
+    });
+  } catch {
+    return {
+      error:
+        "Couldn’t publish. Check community access, edit permissions, tags and attachments.",
+    };
+  }
+  revalidatePath("/", "layout");
+  return { url: "/c/" + encodeURIComponent(slug) + "/p/" + pid };
+}
 export async function act(f: FormData) {
   const v = (k: string) => String(f.get(k) || "").trim();
   const op = v("op"),
     id = v("id"),
     title = v("title"),
-    body = ["post", "edit"].includes(op)
-      ? parseDoc(v("document")).text
-      : v("body"),
+    body = v("body"),
     slug = v("slug"),
     spoiler = f.has("spoiler");
   const back = /^\/(?![\/\\])[^\\\s]*$/.test(v("back")) ? v("back") : "/";
@@ -212,7 +281,6 @@ export async function act(f: FormData) {
     }
     const age = (Date.now() - Number(new Date(user.created_at))) / 86400000;
     const limit: Record<string, number> = {
-      post: 5,
       comment: 30,
       vote: 120,
       report: 30,
@@ -243,18 +311,6 @@ export async function act(f: FormData) {
         throw Error();
       episodeTitle = anime.title;
     }
-    if (op === "post" && f.has("upload")) {
-      if (
-        !(await q(
-          "select 1 from community_members m join communities c on c.id=m.community_id where c.slug=$1 and m.user_id=$2",
-          slug,
-          uid,
-        ).then((r) => r.length))
-      )
-        throw Error();
-      if (spoiler) throw Error();
-    }
-    const attach = op === "post" ? await prepare(uid, f) : null;
     await atomic(async (run) => {
       const one = async (sql: string, ...a: any[]) => (await run(sql, ...a))[0];
       const can = async (cid: string) =>
@@ -304,79 +360,6 @@ export async function act(f: FormData) {
       }
       if (op === "read")
         await run("update notifications set seen=true where recipient=$1", uid);
-      if (op === "post" || op === "edit") {
-        if (!body || Buffer.byteLength(body) > 50000) throw Error();
-        const c = await one("select * from communities where slug=$1", slug);
-        if (
-          !c ||
-          (!(await one(
-            "select 1 from community_members where community_id=$1 and user_id=$2 for share",
-            c.id,
-            uid,
-          )) &&
-            !(op === "edit" && user.role === "admin"))
-        )
-          throw Error();
-        let pid = id;
-        if (op === "post") {
-          pid = (
-            await one(
-              "insert into posts(community_id,author_id,title,content,content_text,is_spoiler,hot_rank) values($1,$2,$3,'{}',$4,$5,hot_rank(0,now())) returning id",
-              c.id,
-              uid,
-              title,
-              body,
-              spoiler,
-            )
-          ).id;
-        } else {
-          const p = await one(
-            "select * from posts where id=$1 and community_id=$2 for update",
-            id,
-            c.id,
-          );
-          if (
-            !p ||
-            (!(await can(c.id)) &&
-              (p.locked ||
-                p.status !== "published" ||
-                p.author_id !== uid ||
-                Date.now() - Number(new Date(p.created_at)) > 86400000))
-          )
-            throw Error();
-          await run(
-            "update posts set title=$1,content_text=$2,is_spoiler=$3,edited_at=now() where id=$4",
-            title,
-            body,
-            spoiler,
-            id,
-          );
-          await run("delete from post_tags where post_id=$1", id);
-        }
-        await run(
-          "update posts set content=$1 where id=$2",
-          JSON.stringify(parseDoc(v("document")).doc),
-          pid,
-        );
-        for (const match of body.matchAll(/@\[(\d+)\]/g)) {
-          const key = Number(match[1]);
-          const item = await one(
-            "select obj->>'title' as title from provider_snapshots, jsonb_array_elements(payload->'items') obj where obj->>'id'=$1 limit 1",
-            String(key),
-          );
-          const label = item?.title || sampleTitle(key);
-          if (label)
-            await run(
-              "insert into post_tags values($1,'anime',$2,$3) on conflict do nothing",
-              pid,
-              key,
-              label,
-            );
-        }
-        if (op === "post") await notifyMentions(run, body, pid, uid);
-        await attach?.(run, pid);
-        to = "/c/" + slug + "/p/" + pid;
-      }
       if (op === "episode") {
         const n = z.coerce.number().int().positive().parse(v("n")),
           mal = z.coerce.number().int().positive().parse(id);
