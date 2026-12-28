@@ -32,10 +32,12 @@ function currentMention(editor: {
 
 export default function Editor({
   slug,
+  version = "",
   initial,
   shows,
 }: {
   slug: string;
+  version?: string;
   initial: Block | undefined;
   shows: Show[];
 }) {
@@ -70,8 +72,11 @@ export default function Editor({
         const saved = sessionStorage.getItem(key);
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (parsed?.type === "doc") {
-            editor.commands.setContent(parsed);
+          const doc = parsed?.doc?.type === "doc" ? parsed.doc : parsed;
+          const matchesVersion =
+            parsed?.doc?.type === "doc" ? parsed.version === version : !version;
+          if (doc?.type === "doc" && matchesVersion) {
+            editor.commands.setContent(doc);
             loaded = true;
             setRestored(true);
           } else {
@@ -97,7 +102,10 @@ export default function Editor({
       setActive(0);
       if (!next || next.from !== dismissedRef.current) setDismissedAt(null);
       try {
-        sessionStorage.setItem(key, JSON.stringify(editor.getJSON()));
+        sessionStorage.setItem(
+          key,
+          JSON.stringify({ version, doc: editor.getJSON() }),
+        );
       } catch {}
     },
     onSelectionUpdate: ({ editor }) => {
