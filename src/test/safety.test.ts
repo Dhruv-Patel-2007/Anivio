@@ -60,6 +60,7 @@ import { GET as healthGet } from "@/app/api/health/route";
 import { GET as searchGet } from "@/app/api/search/anime/route";
 import { onRequestError, register } from "@/instrumentation";
 import sitemap from "@/app/sitemap";
+import robots from "@/app/robots";
 
 const savedEnv = { ...process.env };
 
@@ -252,7 +253,7 @@ describe("M7-M8 safety, telemetry, and cron hardening", () => {
     expect(mockFlush).toHaveBeenCalledWith(1500);
   });
 
-  it("normalizes trailing slashes in sitemap URLs", async () => {
+  it("normalizes trailing slashes in sitemap and robots metadata", async () => {
     process.env.NEXT_PUBLIC_SITE_URL = "https://anivio.example///";
     mockQ.mockResolvedValueOnce([{ slug: "anime" }]);
     const entries = await sitemap();
@@ -263,6 +264,21 @@ describe("M7-M8 safety, telemetry, and cron hardening", () => {
       entries.some((e) => e.url === "https://anivio.example/c/anime"),
     ).toBe(true);
     expect(entries.every((e) => !e.url.includes(".example//"))).toBe(true);
+
+    const rules = robots();
+    expect(rules.sitemap).toBe("https://anivio.example/sitemap.xml");
+    expect(rules.rules).toMatchObject({
+      userAgent: "*",
+      allow: "/",
+      disallow: expect.arrayContaining([
+        "/api/",
+        "/auth/",
+        "/mod",
+        "/me/",
+        "/u/*/watchlist",
+        "/c/*/submit",
+      ]),
+    });
   });
 
   it("enforces report age threshold, duplicate guard, and 30-day audit_log retention in PGlite", async () => {

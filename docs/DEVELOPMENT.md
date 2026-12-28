@@ -7,6 +7,10 @@
 
 ## M4 community verification
 
+### M9 local launch-polish verification
+
+Added dynamic `src/app/robots.ts` (allowing public pages, disallowing `/api/`, `/auth/`, `/mod`, `/me/`, `/notifications`, `/problem`, `/search`, `/u/*/watchlist`, and `/c/*/submit`, and linking `/sitemap.xml`) and `src/app/icon.svg` using the Anivio brand mark. Added normalized `metadataBase` in `src/app/layout.tsx`, replaced the internal database hint in `src/app/error.tsx` with a visitor-safe error message, and marked `/watchlist` and `/c/[slug]/submit` as `noindex` with normalized canonical origins in `generateMetadata()`. Extended `src/test/safety.test.ts` and `e2e/safety.spec.ts` to cover `/robots.txt`, `/icon.svg`, and `/c/anime/submit` `noindex`.
+
 ### M7–M8 safety, moderation and hardening verification
 
 Replaced direct string comparison in `src/app/api/cron/daily/route.ts` with trimmed, length-checked `timingSafeEqual` bearer authorization and added `Cache-Control: no-store` on both `403` and `200` responses. Hardened `src/instrumentation.ts` to also delete `event.contexts` inside `beforeSend` (keeping `defaultIntegrations: false` and message-only `onRequestError` tags). Added `Retry-After: 2`, `Cache-Control: no-store`, and safe empty-string `AUTH_SECRET` fallback in `src/app/api/search/anime/route.ts`, and trimmed trailing slashes on `NEXT_PUBLIC_SITE_URL` in `src/app/sitemap.ts`.
