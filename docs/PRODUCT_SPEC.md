@@ -73,9 +73,11 @@ Anivio operates as a **contextualized social discovery engine** that bridges dis
 - **`FR-009` (Show Detail Page - P0)** — Show provider facts and attribution, a title fallback for missing artwork, personal progress and rating, related threads and episode pages at `/anime/[malId]?episodePage=N#episodes`. Known totals allow numbered entries with missing titles. For unknown totals show only recorded episodes. Keep sparse titles attached to their actual numbers.
 
 ### 2.4 Communities
+The public directory and the Communities tab of search share a results view. Search matches a name, slug or description without regard to case and accepts a pasted `c/` or `/c/` prefix. Most popular orders by member count. Newest first orders by creation time. Name A–Z orders by display name. Signed-in users can filter to Joined or Discover. Discover excludes communities they already belong to. Guests can browse all communities and receive a sign-in prompt for personal filters.
+
 - **`FR-010` (Community Creation - P0)** — After 72 hours, signed-in users can create up to two communities per rolling seven days with a unique slug (`^[a-z0-9-]+$`, 3–24 chars), display name and description. The creator becomes the owner. Before 72 hours, show the age requirement, community directory and a posting shortcut for c/anime members. The age rule applies only to creating communities.
 - **`FR-011` (Community Feed - P0)**: Route `/c/[slug]` displaying community header, rules sidebar, sort tabs (`Hot`, `New`, `Best`), and keyset-paginated post feed.
-- **`FR-012` (Membership Management - P0)**: Idempotent `joinCommunity` / `leaveCommunity` actions using composite PK `(community_id, user_id)`. Optimistic button toggle with rollback on failure.
+- **`FR-012` (Membership Management - P0)** — Joining and leaving affect only the signed-in member. Repeating an action preserves the correct count. Show the expected state immediately and restore the previous state if the request fails. Owners may appoint or demote existing moderators and members in their own community. An owner cannot change their own role or assign ownership. Only ordinary members can leave through the membership control. Moderators must first return to member status.
 
 ### 2.5 Posts & Rich-Text Editor
 - **`FR-013` (Post Creation - P0)**: Rich-text posting via Tiptap. Title: 3–300 chars. Structured JSON document (max 50KB). Supports inline anime entity tags, spoiler flag, and up to 4 image attachments. PostgreSQL generates the search vector on write.

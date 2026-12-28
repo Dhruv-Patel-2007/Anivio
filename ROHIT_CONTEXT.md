@@ -1,0 +1,70 @@
+# Anivio team handover · Rohit · Through M4.4
+
+**Start with the discussion feed in M4.5.** M3 is on `main` through [PR #4](https://github.com/Dhruv-Patel-2007/Anivio/pull/4). The community changes through M4.4 are committed locally on `feat/m4-communities`. At this handover they have not been pushed or merged. A checkout of `main` alone will lack these changes.
+
+Anivio connects seasonal anime discovery, private watchlists and community discussions. The demo should let someone find a show in a post, save it without leaving the conversation and resume tracking it later.
+
+## What I implemented and verified
+
+| Stage | Work | How to check it |
+|---|---|---|
+| M2 · Accounts and fixes | Fixed Discord callback validation, duplicate replies and notifications, deleted-profile and private-watchlist 404s, and the explanation of the 72-hour community creation rule. | Local Google and Discord accounts had separate sessions and lists. Sign-out, expiry and account anonymization were exercised on development data. |
+| M3.4–3.5 · Discovery | Added coordinated cache fills, provider cooldowns, snapshot recovery, global rank handling and filters applied before pagination. | Browse the season archive or Top. Check that page changes keep the filters and rank gaps survive filtering. |
+| M3.6–3.8 · Episodes and resilience | Built on Dhruv’s episode pagination with on-demand numbered pages, missing artwork handling, unknown episode totals and progress validation. Added outage screens, lazy poster loading, keyboard search and larger touch targets. | Test the 100/101 episode boundary. The [development record](docs/DEVELOPMENT.md#m37-outage-and-recovery-verification) explains the outage simulations. |
+| M4.1 · Development setup | Initialized an isolated Neon development database with three migrations, eight communities, eight owner memberships and 30 tagged posts. | Verified the seed after reconnecting, then checked Google sign-in and Anime membership. No new M4 schema migration was needed. |
+| M4.2 · Creation | Added field-specific errors, draft preservation and owner assignment. Require a 72-hour-old account and allow two creations in a rolling seven-day window. | Try an existing slug, correct it and resubmit. The name and description should survive. |
+| M4.3 · Membership | Added reversible Join and Leave controls, count reconciliation, owner-managed moderator roles and scoped moderation checks. | A moderator in one community cannot moderate another. Only ordinary members can leave directly. A failed join restores the prior state. |
+| M4.4 · Directory | Added responsive cards, case-insensitive name, slug and description search, All, Joined and Discover filters, three sorts, unified search and 12-result pages. | Search for `c/manga`. Join from Discover, check Joined, leave, then reload. A second account should retain its own list. |
+
+The repository history also credits Dhruv for account settings, discovery refinements and earlier pagination work. See [his handover](CONTEXT2.md) for that history and [the shared guide](CONTEXT.md) for the full application map.
+
+### M4 commit map
+
+| Work | App | Tests | Docs |
+|---|---|---|---|
+| Creation and setup | `67a9064` | `7d46af6` | `8bc37c2` |
+| Membership and roles | `cd4de77` | `a614ce1` | `f441ca0` |
+| Directory and search | `bca63f4` | `c1c18f3` | `49c76a5` |
+
+## Reproduce the latest checks
+
+Use a clean copy of the M4 branch with Node.js 22 and pnpm 12.16.1. Keep private environment files out of the checkout and ensure the shell has no inherited database or service credentials. The development preview uses disposable PGlite data and provides **Try a local account**. Restarting the server resets that data.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm check
+pnpm test
+pnpm dev
+```
+
+Open [Communities](http://localhost:3000/communities). Use two browser profiles for isolation checks. Before running browser tests, stop your preview and make sure port 3000 is free. Playwright can reuse an existing server and its tests create and delete data. Use a disposable checkout only.
+
+```sh
+pnpm exec playwright test --workers=1 --timeout=240000
+```
+
+**Latest results** — Strict TypeScript, 41 Vitest tests and 13 Chrome journeys passed. The browser suite used a credential-free preview. Read-only M4 directory checks found eight communities, one joined and seven discoverable for the test account. Temporary database role tests rolled back. The two populated directory views passed the selected automated accessibility checks. These results cover local development. Hosted verification is still open.
+
+## What remains
+
+| Stage | Next deliverable and acceptance check |
+|---|---|
+| **M4.5 · Feed** | Verify existing Hot, New and Best sorting on `/feed` and `/c/[slug]`. Add tests for pinned posts, tied scores, page boundaries, filtered content and spoiler-safe excerpts. Check mobile cards and empty feeds. |
+| M4.6 · Composer | Exercise Tiptap validation, preview, keyboard tagging and draft recovery. Confirm drafts stay separate across accounts, communities and edits. |
+| M4.7 · Media | Configure an isolated R2 bucket. Test signed uploads, file and alt-text rejection, ownership, publishing and abandoned upload cleanup. |
+| M4.8 · Content controls | Verify the author edit window, owner and moderator permissions, lock and pin behavior, and spoiler visibility through feeds, search and direct links. |
+| M4.9 · Integration | Run the full suite, build and bundle check. Review changes against current main, publish the branch, open a PR and verify CI before merging. |
+| M5–M6 · Discussion and tracking | Stress-test 1,000-comment threads, depth limits, concurrent votes and episode-thread creation. Verify mobile anime previews and private progress across accounts. |
+| M7–M8 · Safety and hardening | Verify report thresholds, moderation visibility, limits, notifications, scheduled jobs and monitoring. Finish staging OAuth, provider rights and fallback decisions, manual accessibility, performance and policy checks. |
+| M9 · Beta | Verify backup restoration and rollback, configure hosting and domain, review starter content and run the planned 50-person beta. |
+
+**Release risk** — Discover and Feed exceeded the 2.5-second LCP target in local development. Measure again on staging under mobile 4G conditions. Live R2, hosted OAuth and production recovery remain unverified.
+
+## Where to start coding
+
+- Feed rendering and pagination live in `src/app/[[...path]]/page.tsx`. Search for `const posts` and `activeSort`. Ranking and vote updates are in [actions.ts](src/modules/actions.ts). Coordinate edits to these shared files.
+- [Directory queries](src/modules/directory.ts), [directory UI](src/components/CommunityDirectory.tsx), [membership rules](src/modules/membership.ts) and [creation rules](src/modules/community.ts) cover M4.2–4.4.
+- [Directory tests](e2e/directory.spec.ts), [membership tests](e2e/membership.spec.ts) and [moderation tests](e2e/trust.spec.ts) provide examples for M4.5.
+- Suggested split for the next session: one teammate checks feed ordering and database queries, another checks mobile cards and accessibility, and the third writes cross-account tests. Agree on file ownership before editing.
+
+Never send credentials, OAuth downloads, cookies or database exports with this handover. Keep development and production separate. See [the configuration guide](CONTEXT.md#8-configuration-and-external-services) and [the milestone record](docs/DEVELOPMENT.md#m4-community-verification) for details.

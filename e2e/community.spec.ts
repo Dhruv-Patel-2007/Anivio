@@ -9,9 +9,15 @@ test("create community, tag anime, comment and open preview", async ({
   await page.getByText("Continue", { exact: true }).click();
   await expect(page.locator("header")).toContainText("user");
   await page.goto("/c/create");
-  await page.locator("[name=slug]").fill(slug);
+  await page.locator("[name=slug]").fill("anime");
   await page.locator("[name=title]").fill("Season Club");
   await page.locator("textarea").fill("For seasonal fans");
+  await page.getByRole("button", { name: "Create" }).click();
+  await expect(page.locator("#creation-error")).toContainText("already taken");
+  await expect(page.getByLabel("Community name")).toHaveValue("Season Club");
+  await expect(page.getByLabel("Description")).toHaveValue("For seasonal fans");
+  await expect(page.locator("[name=slug]")).toBeFocused();
+  await page.locator("[name=slug]").fill(slug);
   await page.getByRole("button", { name: "Create" }).click();
   await page.getByText("Create post").click();
   await page.locator("[name=title]").fill("Weekly recommendations");

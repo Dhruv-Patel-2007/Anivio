@@ -26,15 +26,25 @@ const node: z.ZodType<Block> = z.lazy(() =>
       ]),
       text: z.string().optional(),
       marks: z.array(mark).max(4).optional(),
-      attrs: z.object({ level: z.number().int().min(2).max(3) }).optional(),
+      attrs: z
+        .object({ level: z.number().int().min(2).max(3) })
+        .strict()
+        .optional(),
       content: z.array(node).optional(),
     })
+    .strict()
     .superRefine((n, ctx) => {
       if (
         (n.type === "text" && (!n.text || n.content)) ||
         (n.type !== "text" && n.text !== undefined)
       )
         ctx.addIssue({ code: "custom", message: "Invalid text node" });
+      if (n.type !== "text" && n.marks !== undefined)
+        ctx.addIssue({ code: "custom", message: "Invalid marks placement" });
+      if (n.type === "heading" && !n.attrs)
+        ctx.addIssue({ code: "custom", message: "Heading level required" });
+      if (n.type !== "heading" && n.attrs !== undefined)
+        ctx.addIssue({ code: "custom", message: "Invalid attrs placement" });
     }),
 );
 export function parseDoc(raw: string) {
@@ -55,7 +65,15 @@ export function parseDoc(raw: string) {
   function flatten(n: Block): string {
     return (
       n.text ??
-      (n.content || []).map(flatten).join(n.type === "doc" ? "\n" : "")
+      (n.content || [])
+        .map(flatten)
+        .join(
+          n.type === "doc" ||
+            n.type === "bulletList" ||
+            n.type === "orderedList"
+            ? "\n"
+            : "",
+        )
     );
   }
   return { doc, text: flatten(doc).trim() };

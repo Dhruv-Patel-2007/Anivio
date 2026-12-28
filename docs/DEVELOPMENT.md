@@ -5,6 +5,52 @@
 
 ## Ice implementation notes
 
+## M4 community verification
+
+M4.1 used an empty dev-m4 database in a separate Neon development project. All three migrations, eight communities, eight owner rows and 30 tagged posts persisted after reconnecting. A read-only check after Google sign-in confirmed one active session, one Anime membership and a stored member count matching the two membership rows.
+
+M4.2 keeps the real account age unchanged. Use disposable PGlite accounts for creation. The database regression covers a new account, the 72-hour boundary, duplicate slugs, owner assignment, the third creation attempt and the rolling seven-day cutoff. M4.3 covers membership idempotency and role permissions.
+
+Strict TypeScript and all 39 Vitest tests passed. Both targeted Chrome journeys passed in the credential-free preview, including duplicate-slug correction with retained fields, posting, replies, tag preview and owner moderation.
+
+M4.3 exercised `src/test/membershipCases.ts` with three synthetic users across two communities. The dev-m4 run used connection-local tables cloned from the development schema, restricted the search path to temporary tables and PostgreSQL system objects, and rolled back. A fresh read found no synthetic users and confirmed that the original Google session, Anime membership and both membership rows were intact. No schema migration was needed.
+
+The same cases run in the disposable database test. Check repeated joins and leaves, denied self-promotion, cross-community permission denial, protected owner and moderator memberships, promotion and demotion, and audit rows. Run browser tests only in a credential-free preview. They create disposable accounts and communities.
+
+M4.3 passed strict TypeScript, 39 Vitest tests and ten Chrome journeys with one worker and a four-minute per-test timeout. An additional Chrome run passed the expired-session join rollback check.
+
+### M4.8 content controls verification
+
+Extracted `canEditPost()` and `isUuid()` into `src/modules/controls.ts` and shared them across the `Edit` button visibility, `/c/[slug]/submit?edit=` page guard (returning HTTP 404 for malformed UUIDs, locked posts, non-published posts, expired 24-hour author windows, and unauthorized users), and the `op === "edit"` server action. Also required community membership alongside `canEditPost()` when showing the `Edit` link to ordinary authors.
+
+Hardened `src/modules/actions.ts` to validate post title lengths (`3–300`) before database writes, guard missing moderation targets before checking `target.author_id`, and reject `lock` and `pin` actions targeted at `kind=comment`. Replaced `ilike '%...%'` on comment search with literal `strpos(lower(content), lower($1)) > 0` so `%` and `_` act as literal characters.
+
+The full 18-journey Playwright run also caught two critical bugs, both fixed: (1) `/c/[slug]/submit` bypassed the outer `<Suspense>` skeleton so malformed, locked, expired and unauthorized `?edit=` URLs return a real HTTP 404 instead of HTTP 200; and (2) `Editor.tsx` now tags saved drafts with a server-derived `version` (latest post ID for new posts, `edited_at`/`created_at` for edits) so a published spoiler draft can never leak back into the next new post composer in the same community.
+
+Added unit tests in `src/test/controls.test.ts` and a three-account Chrome journey in `e2e/controls.spec.ts` covering owner/author/outsider permissions, malformed edit UUID 404, locked reply/edit suppression while preserving owner edit access, literal `%` comment search, and spoiler isolation across feeds, search tabs and direct links.
+
+### M4.6 composer verification
+
+Hardened `src/modules/document.ts` with `.strict()` node and `attrs` schemas, restricted `marks` to text nodes, required `attrs.level` on headings only, and joined list items with newlines when flattening searchable text. Hardened `src/components/Editor.tsx` to read `@` mentions at the cursor position instead of document end, support `ArrowDown`, `ArrowUp`, `Enter` and `Escape` keyboard selection, handle non-200 `/api/search/anime` responses without crashing, guard `Preview` until Tiptap mounts, resolve `@[MAL_ID]` titles inside `Preview`, expose `role="textbox"`, `aria-multiline="true"`, `aria-label="Post body"`, and transaction-synced `aria-pressed` toolbar states, recover safely from corrupt `sessionStorage` drafts, restore edit drafts across reloads, and provide `"Discard draft"`.
+
+Added strict validation unit tests in `src/test/document.test.ts` and Chrome journeys in `e2e/composer.spec.ts` covering toolbar states, preview resolution, multi-paragraph keyboard tagging with mocked HTTP 429 responses, `c/anime/submit` WCAG 2.2 AA axe checks, corrupt draft recovery, edit draft recovery/discard, and isolation across communities, edits and accounts.
+
+### M4.5 feed verification
+
+Extracted feed sort normalization, safe excerpt truncation and cursor pagination into `src/modules/feed.ts`. Unsupported `sort` values normalize to the saved preference or `Hot`, feed sort tabs expose `aria-current="page"`, pagination links retain the active `sort` alongside `after`, stale or out-of-scope cursors recover to page one with a status notice instead of an empty dead end, and excerpts avoid splitting `@[MAL_ID]` markers.
+
+Community empty feeds show a dedicated `"Start the first discussion →"` link when joined without duplicating the sidebar `"Create post →"` link. Mobile `.tag img` thumbnails preserve their circular aspect ratio at 320px.
+
+Verified in disposable PGlite (`src/test/feed.test.ts` and `src/test/database.test.ts`): pinned posts stay first across `Hot`, `New` and `Best`; 35 posts with identical `score`, `hot_rank`, `wilson_lower` and `created_at` paginate cleanly across the 30-post boundary (39 visible rows, zero duplicates or skips); `New` and `Best` select the expected winners; `filtered`, `removed`, shadowbanned, deleted-author and cross-community posts stay excluded; spoiler media stays `null`; and stale, filtered, removed and cross-community cursors recover to page one. Chrome tests in `e2e/feed.spec.ts` covered `/feed` and `/c/anime` sorting, `320`–`1440px` overflow checks, `390px` axe WCAG 2.2 AA, stale cursor recovery, empty community feed, pinned ordering and spoiler-safe excerpts.
+
+### M4.4 directory verification
+
+Read-only dev-m4 queries returned eight communities, one joined and seven discoverable for the test user. The two scopes were disjoint and signed-out rows contained no roles. A case-insensitive slug search returned one result and wildcard characters were treated literally. Signed-out Chrome checked the directory, unified search, a guest membership filter and an empty query result at 320, 390, 640, 768, 1024 and 1440px. The two populated views passed the selected mobile axe checks.
+
+Strict TypeScript and 41 Vitest tests passed. PGlite covered 27 communities with tied names, member counts and creation times. Forward and backward navigation returned matching pages in all three sort orders. The initial Chrome run missed a leave action after switching scopes. Membership controls now wait for hydration before enabling clicks. The browser regression also reloads the empty Joined view after leaving.
+
+All 13 Chrome journeys passed on the final credential-free preview run with one worker and a four-minute per-test timeout. The development health check recovered after a transient Redis failure and a local DNS resolution failure. The local server used the existing process-only Neon DNS fallback for the final signed-out checks.
+
 ## M2 verification and regression checks
 
 Google and Discord sign-in, onboarding and watchlist persistence were verified locally on an isolated Neon branch. Each provider had a different owner, one active session and one saved title. Earlier tests covered logout, expiry, cleanup and account anonymization before that branch was recreated. Hosted OAuth callbacks and external provider revocation still need verification.
@@ -58,7 +104,7 @@ The roadmap below tracks release gates, not completed milestones. Allow 22–26 
 | M0 | Tenrai sample, ID matching and outage tests | Live quota and artwork review |
 | M1 | Next.js, Ice UI, CI definition and migrations | Preview deployment |
 | M2 | Google and Discord with separate local users, private lists, session cleanup and deletion | Hosted callbacks and external provider revocation |
-| M3 | Discovery, search, snapshots, global ranks, filters, deep pagination, episode tracking, outage recovery and local layout audit | M3.9 branch review and CI. Staging performance and manual accessibility remain release gates. |
+| M3 | Discovery, search, snapshots, global ranks, filters, deep pagination, episode tracking, outage recovery and local layout audit merged through PR #4 | Staging performance and manual accessibility remain release gates. |
 | M4 | Communities, validated Tiptap documents, session drafts and R2 handlers | Live R2 validation and cleanup verification |
 | M5 | Comment tree, votes and ranking | Load and conversation order tests on hosted PostgreSQL |
 | M6 | Tracking, desktop previews and episode discussions | Remote tag and progress edge cases |

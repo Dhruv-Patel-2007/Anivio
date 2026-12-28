@@ -15,6 +15,19 @@ import {
 import { catalog, Show, seasonOptions } from "@/modules/metadata";
 import { act } from "@/modules/actions";
 import { canCreateCommunity } from "@/modules/community";
+import { canEditPost, isUuid } from "@/modules/controls";
+import {
+  feedPage,
+  feedSorts,
+  normalizeFeedSort,
+  excerpt,
+} from "@/modules/feed";
+import { CreateCommunity } from "@/components/CreateCommunity";
+import {
+  CommunityDirectory,
+  SearchTabs,
+} from "@/components/CommunityDirectory";
+import { Membership, ModeratorForm } from "@/components/Membership";
 import Pixel from "@/components/Pixel";
 import Sky from "@/components/Sky";
 import {
@@ -81,8 +94,12 @@ const policies: Record<string, string> = {
     "Share only content you have permission to publish. Follow community rules. Moderators may remove material that breaks these rules.",
 };
 export default async function Page(props: Params) {
-  // Resolve missing profiles, shows and episode numbers before committing HTTP 200.
-  if (["u", "anime"].includes((await props.params).path?.[0] ?? ""))
+  // Resolve missing profiles, shows, episode numbers and edit guards before committing HTTP 200.
+  const path = (await props.params).path || [];
+  if (
+    ["u", "anime"].includes(path[0] ?? "") ||
+    (path[0] === "c" && path[2] === "submit")
+  )
     return PageContent(props);
   return (
     <Suspense fallback={<Loading />}>
@@ -104,8 +121,7 @@ async function PageContent({ params, searchParams }: Params) {
     uid = me?.id,
     jar = await cookies(),
     prefSortRaw = jar.get("pref_sort")?.value,
-    prefSort =
-      prefSortRaw === "New" || prefSortRaw === "Best" ? prefSortRaw : "Hot",
+    prefSort = normalizeFeedSort(prefSortRaw),
     prefView = jar.get("pref_view")?.value === "grid" ? "grid" : "list",
     profile = me?.username
       ? "/u/" + me.username
@@ -118,10 +134,11 @@ async function PageContent({ params, searchParams }: Params) {
     redirect("/auth/onboarding?back=" + encodeURIComponent(url));
   if (section === "watchlist") redirect(list);
   const back = /^\/(?![\/\\])[^\\\s]*$/.test(s.back) ? s.back : "/";
-  const needsCommunities =
-    uid ||
-    ["communities", "feed", "c"].includes(section) ||
+  const directory =
+    section === "communities" ||
     (section === "search" && s.tab === "Communities");
+  const needsCommunities =
+    !directory && (uid || ["feed", "c"].includes(section));
   const [counts, watch, communities] = await Promise.all([
     uid
       ? q(
@@ -129,7 +146,7 @@ async function PageContent({ params, searchParams }: Params) {
           uid,
         )
       : [],
-    uid
+    uid && !directory
       ? q(
           "select mal_id,status,episodes_watched,score from watchlists where user_id=$1",
           uid,
@@ -153,6 +170,17 @@ async function PageContent({ params, searchParams }: Params) {
   ] as const;
   const mod = (c?: Row) =>
     me?.role === "admin" || ["moderator", "owner"].includes(c?.role ?? "");
+  const membership = (c: Row) => (
+    <Membership
+      key={c.id}
+      viewer={uid ?? null}
+      community={c.id}
+      name={c.name}
+      role={c.role}
+      count={c.member_count}
+      back={url}
+    />
+  );
   const hidden = (op: string, id = "", kind = "post") => (
     <>
       <input type="hidden" name="op" value={op} />
@@ -228,45 +256,33 @@ async function PageContent({ params, searchParams }: Params) {
         </details>
       </>
     );
-  const posts = async (where = "true", args: any[] = [], limit = 30) => {
-    const activeSort = s.sort || prefSort;
-    const order =
-      activeSort === "New"
-        ? "created_at"
-        : activeSort === "Best"
-          ? "wilson_lower"
-          : "hot_rank";
-    const paginate = limit === 30 && where !== "id=$1";
-    const cursor =
-      paginate &&
-      /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(s.after || "")
-        ? s.after
-        : null;
-    const tuple = "(p.pinned,p." + order + ",p.created_at,p.id)";
-    const boundary = cursor
-      ? " and " +
-        tuple +
-        " < (select pinned," +
-        order +
-        ",created_at,id from visible_posts where id=$" +
-        (args.length + 1) +
-        ")"
-      : "";
-    const rows = await q(
-      "select p.*, (select json_agg(m) from post_media m where m.post_id=p.id and not p.is_spoiler) media, (select json_agg(entity_id) from post_tags where post_id=p.id) tags from visible_posts p where " +
-        "(" +
-        where +
-        ")" +
-        boundary +
-        " order by pinned desc," +
-        order +
-        " desc,created_at desc,id desc limit " +
-        (paginate ? limit + 1 : limit),
-      ...args,
-      ...(cursor ? [cursor] : []),
-    );
+  const posts = async (
+    where = "true",
+    args: any[] = [],
+    limit = 30,
+    community?: Row,
+  ) => {
+    const activeSort = normalizeFeedSort(s.sort, prefSort);
+    const { rows, nextCursor, staleCursor } = await feedPage(q, {
+      where,
+      args,
+      sort: activeSort,
+      after: s.after,
+      limit,
+    });
     if (!rows.length)
-      return (
+      return community ? (
+        <p>
+          No discussions in c/{community.slug} yet.{" "}
+          {community.role ? (
+            <a href={"/c/" + community.slug + "/submit"}>
+              Start the first discussion →
+            </a>
+          ) : (
+            <a href="/communities">Explore communities →</a>
+          )}
+        </p>
+      ) : (
         <p>
           No discussions yet. <a href="/communities">Explore communities →</a>
         </p>
@@ -283,7 +299,7 @@ async function PageContent({ params, searchParams }: Params) {
       );
       shows.push(...snapshots.map((r) => r.obj));
     }
-    const cards = rows.slice(0, limit).map((p) => {
+    const cards = rows.map((p) => {
       const dest = "/c/" + p.slug + "/p/" + p.id,
         c = communities.find((x) => x.id === p.community_id);
       const tags = shows.filter((a) => p.tags?.includes(a.id));
@@ -312,7 +328,7 @@ async function PageContent({ params, searchParams }: Params) {
                           text:
                             dest === url
                               ? p.content_text
-                              : p.content_text.slice(0, 300),
+                              : excerpt(p.content_text),
                         }
                   }
                   render={(text) =>
@@ -345,7 +361,7 @@ async function PageContent({ params, searchParams }: Params) {
           <div className="line">
             {actions(p)}
             <a href={dest}>{p.comment_count} replies</a>
-            {(mod(c) || p.author_id === uid) && (
+            {(mod(c) || c?.role) && canEditPost(p, uid, mod(c)) && (
               <a href={"/c/" + p.slug + "/submit?edit=" + p.id}>Edit</a>
             )}
             {mod(c) && (
@@ -360,9 +376,17 @@ async function PageContent({ params, searchParams }: Params) {
     });
     return (
       <>
+        {staleCursor && (
+          <p role="status">
+            That page link is outdated — showing the latest discussions.
+          </p>
+        )}
         {cards}
-        {paginate && rows.length > limit && (
-          <a className="row" href={link({ after: rows[limit - 1].id })}>
+        {nextCursor && (
+          <a
+            className="row"
+            href={link({ sort: activeSort, after: nextCursor })}
+          >
             Next discussions →
           </a>
         )}
@@ -723,34 +747,17 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
         </div>
       );
     }
-    if (
-      section === "communities" ||
-      (section === "search" && s.tab === "Communities")
-    )
+    if (directory)
       return (
-        <>
-          <h1>Communities</h1>
-          <a href="/c/create">Create a community →</a>
-          {communities
-            .filter((c) =>
-              c.name.toLowerCase().includes((s.q || "").toLowerCase()),
-            )
-            .map((c) => (
-              <div className="row" key={c.id}>
-                <a href={"/c/" + c.slug}>
-                  {c.name} · {c.member_count} members
-                </a>
-                {button(
-                  c.role ? "leave" : "join",
-                  c.role ? "Joined" : "Join",
-                  c.id,
-                )}
-              </div>
-            ))}
-        </>
+        <CommunityDirectory
+          params={s}
+          search={section === "search"}
+          viewer={uid ?? null}
+        />
       );
     if (section === "c" && key === "create") {
-      if (me && !canCreateCommunity(me.created_at)) {
+      if (!me) redirect("/auth/signin?back=/c/create");
+      if (!canCreateCommunity(me.created_at)) {
         const anime = communities.find((group) => group.slug === "anime");
         return (
           <section className="reading stack">
@@ -766,28 +773,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
           </section>
         );
       }
-      return (
-        <form action={act} className="reading stack">
-          <h1>Create community</h1>
-          <p>
-            Accounts must be at least three days old. You can create up to two
-            communities every seven days.
-          </p>
-          {hidden("community")}
-          <label>
-            Slug (3–24 lowercase letters, digits or hyphens)
-            <input
-              name="slug"
-              placeholder="season-club"
-              pattern="[a-z0-9\-]{3,24}"
-              required
-            />
-          </label>
-          <input name="title" placeholder="Name" maxLength={50} required />
-          <textarea name="body" placeholder="Description" required />
-          <button>Create</button>
-        </form>
-      );
+      return <CreateCommunity />;
     }
     if (section === "feed" || section === "c") {
       const c = communities.find((x) => x.slug === key);
@@ -795,17 +781,26 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
       if (c && sub === "p") return thread(detail);
       if (c && sub === "submit") {
         if (!uid) redirect("/auth/signin?back=" + encodeURIComponent(url));
-        if (!c.role && !mod(c)) notFound();
+        if (!c.role && !(s.edit && mod(c))) notFound();
+        if (s.edit && !isUuid(s.edit)) notFound();
         const [p] = s.edit
           ? await q(
-              "select * from visible_posts where id=$1 and community_id=$2 and (author_id=$3 or $4::boolean)",
+              "select * from visible_posts where id=$1 and community_id=$2",
               s.edit,
               c.id,
-              uid,
-              mod(c),
             )
           : [];
-        if (s.edit && !p) notFound();
+        if (s.edit && (!p || !canEditPost(p, uid, mod(c)))) notFound();
+        const [latest] = p
+          ? [p]
+          : await q(
+              "select id from posts where author_id=$1 and community_id=$2 order by created_at desc,id desc limit 1",
+              uid,
+              c.id,
+            );
+        const draftVersion = p
+          ? new Date(p.edited_at || p.created_at).toISOString()
+          : String(latest?.id || "none");
         return (
           <form className="stack reading" action={act}>
             <h1>
@@ -823,6 +818,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
             />
             <Editor
               slug={uid + ":" + key + ":" + (p?.id || "new")}
+              version={draftVersion}
               initial={p?.content}
               shows={(await catalog("season/now")).items}
             />
@@ -850,29 +846,37 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
         <div className="columns">
           <div>
             <h1>{c?.name || "Discussions"}</h1>
-            <div className="line">
-              {["Hot", "New", "Best"].map((t) => (
-                <a
-                  className={(s.sort || prefSort) === t ? "active" : ""}
-                  key={t}
-                  href={"?sort=" + t}
-                >
-                  {t}
-                </a>
-              ))}
+            <div className="line" role="navigation" aria-label="Feed sort">
+              {feedSorts.map((t) => {
+                const active = normalizeFeedSort(s.sort, prefSort) === t;
+                return (
+                  <a
+                    className={active ? "active" : ""}
+                    aria-current={active ? "page" : undefined}
+                    key={t}
+                    href={"?sort=" + t}
+                  >
+                    {t}
+                  </a>
+                );
+              })}
             </div>
-            {await posts(c ? "community_id=$1" : "true", c ? [c.id] : [])}
+            {await posts(
+              c ? "community_id=$1" : "true",
+              c ? [c.id] : [],
+              30,
+              c,
+            )}
           </div>
           <aside>
             {c && (
               <>
                 <p>{c.description}</p>
-                {button(
-                  c.role ? "leave" : "join",
-                  c.role ? "Joined" : "Join",
-                  c.id,
-                )}
+                {membership(c)}
                 {c.role && <a href={url + "/submit"}>Create post →</a>}
+                {c.role === "owner" && (
+                  <ModeratorForm viewer={uid} community={c.id} />
+                )}
               </>
             )}
             <h2>Communities</h2>
@@ -1046,7 +1050,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
             </div>
             <div className="row">
               <span>Joined communities</span>
-              <a href="/communities">{joinedCount} joined →</a>
+              <a href="/communities?scope=joined">{joinedCount} joined →</a>
             </div>
           </section>
           <section className="panel">
@@ -1147,28 +1151,26 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
           <h1>Reports</h1>
           {(
             await q(
-              "select r.*,p.community_id,coalesce(c.content,p.title) body from reports r left join comments c on c.id=r.target_id join posts p on p.id=coalesce(c.post_id,r.target_id) where state='open'",
+              "select r.*,p.community_id,coalesce(c.content,p.title) body from reports r left join comments c on r.target_type='comment' and c.id=r.target_id join posts p on p.id=case when r.target_type='comment' then c.post_id else r.target_id end where r.state='open' and ($1::boolean or exists(select from community_members m where m.community_id=p.community_id and m.user_id=$2 and m.role in ('owner','moderator')))",
+              me?.role === "admin",
+              uid,
             )
-          )
-            .filter((r) =>
-              mod(communities.find((c) => c.id === r.community_id)!),
-            )
-            .map((r) => (
-              <section className="panel" key={r.id}>
-                {r.reason} · {r.body}
-                <div className="line">
-                  {[
-                    "resolve",
-                    "remove",
-                    ...(me?.role === "admin" ? ["ban"] : []),
-                  ].map((op) => (
-                    <div key={op}>
-                      {button(op, op, r.target_id, r.target_type)}
-                    </div>
-                  ))}
-                </div>
-              </section>
-            ))}
+          ).map((r) => (
+            <section className="panel" key={r.id}>
+              {r.reason} · {r.body}
+              <div className="line">
+                {[
+                  "resolve",
+                  "remove",
+                  ...(me?.role === "admin" ? ["ban"] : []),
+                ].map((op) => (
+                  <div key={op}>
+                    {button(op, op, r.target_id, r.target_type)}
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
         </>
       );
     if (Object.hasOwn(policies, section))
@@ -1215,15 +1217,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
             {top ? "Top anime" : search ? "Search results" : "Season archive"}
           </h1>
         )}
-        {search && (
-          <div className="line">
-            {["Anime", "Posts", "Communities", "Comments"].map((t) => (
-              <a key={t} href={link({ tab: t, page: "1" })}>
-                {t}
-              </a>
-            ))}
-          </div>
-        )}
+        {search && <SearchTabs query={query} active={s.tab || "Anime"} />}
         {search && s.tab === "Posts" ? (
           await posts(
             "not is_spoiler and (search @@ plainto_tsquery('english',$1) or title % $1)",
@@ -1231,8 +1225,8 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
           )
         ) : search && s.tab === "Comments" ? (
           await comments(
-            "not is_spoiler and content ilike $1",
-            "%" + query + "%",
+            "not is_spoiler and strpos(lower(content),lower($1))>0",
+            query,
           )
         ) : (
           <>

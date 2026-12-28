@@ -2,7 +2,11 @@
 import { allow } from "@/lib/limits";
 import { prepare } from "./media";
 import { parseDoc } from "./document";
-import { canCreateCommunity } from "./community";
+import {
+  insertCommunity,
+  type CreationIssue,
+  type CommunityDraft,
+} from "./community";
 import { viewer, signIn, signOut } from "@/auth";
 import { atomic, q, demo, Row } from "@/lib/db";
 import { positive, pageOf, validProgress } from "./metadata/episodes";
@@ -11,6 +15,51 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { canModerate, setCommunityRole, setMembership } from "./membership";
+import { canEditPost } from "./controls";
+
+export async function changeMembership(
+  expectedUser: string,
+  community: string,
+  join: boolean,
+) {
+  const user = await viewer();
+  if (!user?.username || user.id !== expectedUser) return false;
+  let ok = false;
+  await atomic(async (run) => {
+    ok = await setMembership(run, user.id, community, join);
+  });
+  revalidatePath("/", "layout");
+  return ok;
+}
+
+export async function changeRole(
+  expectedUser: string,
+  community: string,
+  _state: string,
+  form: FormData,
+) {
+  const user = await viewer();
+  if (!user?.username || user.id !== expectedUser)
+    return "Sign in again and retry.";
+  const name = String(form.get("username") ?? "").trim();
+  const role = String(form.get("role") ?? "");
+  if (!name) return "Enter a member’s username.";
+  let ok = false;
+  try {
+    await atomic(async (run) => {
+      ok = await setCommunityRole(run, user.id, community, name, role);
+    });
+  } catch {
+    return "Couldn’t update this role. Try again.";
+  }
+  if (!ok)
+    return "No change. Check the username, current role and your permissions.";
+  revalidatePath("/", "layout");
+  return role === "moderator"
+    ? "Moderator appointed."
+    : "Moderator returned to member.";
+}
 export async function reveal(kind: string, id: string) {
   const [r] = await q(
     kind === "post"
@@ -44,6 +93,38 @@ async function notifyMentions(
       exclude,
     );
 }
+type CreationState = { draft: CommunityDraft; issue: CreationIssue } | null;
+export async function createCommunity(
+  _previous: CreationState,
+  form: FormData,
+): Promise<CreationState> {
+  const user = await viewer();
+  if (!user?.username) redirect("/auth/signin?back=/c/create");
+  const read = (name: string) => {
+    const value = form.get(name);
+    return typeof value === "string" ? value.trim() : "";
+  };
+  const draft = {
+    slug: read("slug"),
+    title: read("title"),
+    body: read("body"),
+  };
+  let issue: CreationIssue | undefined;
+  try {
+    await atomic(async (run) => {
+      issue = await insertCommunity(run, user.id, draft);
+    });
+  } catch {
+    return {
+      draft,
+      issue: { message: "Couldn’t create this community. Please retry." },
+    };
+  }
+  if (issue) return { draft, issue };
+  revalidatePath("/communities");
+  redirect("/c/" + draft.slug);
+}
+
 export async function act(f: FormData) {
   const v = (k: string) => String(f.get(k) || "").trim();
   const op = v("op"),
@@ -125,8 +206,6 @@ export async function act(f: FormData) {
       redirect("/me/settings?saved=1");
     }
     const age = (Date.now() - Number(new Date(user.created_at))) / 86400000;
-    if (op === "community" && !canCreateCommunity(user.created_at))
-      redirect("/c/create");
     const limit: Record<string, number> = {
       post: 5,
       comment: 30,
@@ -174,14 +253,10 @@ export async function act(f: FormData) {
     await atomic(async (run) => {
       const one = async (sql: string, ...a: any[]) => (await run(sql, ...a))[0];
       const can = async (cid: string) =>
-        user.role === "admin" ||
-        !!(await one(
-          "select 1 from community_members where community_id=$1 and user_id=$2 and role in ('owner','moderator')",
-          cid,
-          uid,
-        ));
+        user.role === "admin" || canModerate(run, uid, cid);
       if (op === "delete") {
         if (title !== "DELETE MY ACCOUNT") throw Error();
+        await run("select id from users where id=$1 for update", uid);
         for (const t of ["sessions", "accounts"])
           await run("delete from " + t + ' where "userId"=$1', uid);
         await run(
@@ -189,10 +264,18 @@ export async function act(f: FormData) {
           uid,
         );
         await run(
-          "update communities set member_count=greatest(0,member_count-1) where id in (select community_id from community_members where user_id=$1)",
+          "select id from communities where id in (select community_id from community_members where user_id=$1) order by id for update",
           uid,
         );
-        await run("delete from community_members where user_id=$1", uid);
+        const removed = await run(
+          "delete from community_members where user_id=$1 returning community_id",
+          uid,
+        );
+        if (removed.length)
+          await run(
+            "update communities c set member_count=(select count(*) from community_members where community_id=c.id) where c.id in (select jsonb_array_elements_text($1::jsonb)::uuid)",
+            JSON.stringify(removed.map((r) => r.community_id)),
+          );
         await run("delete from watchlists where user_id=$1", uid);
         await run("delete from notifications where recipient=$1", uid);
         await run(
@@ -216,64 +299,27 @@ export async function act(f: FormData) {
       }
       if (op === "read")
         await run("update notifications set seen=true where recipient=$1", uid);
-      if (op === "community") {
-        await run("select id from users where id=$1 for update", uid);
-        if (slug === "create") throw Error();
+      if (op === "post" || op === "edit") {
         if (
-          !/^[a-z0-9-]{3,24}$/.test(slug) ||
-          !title ||
           !body ||
-          Number(
-            (
-              await one(
-                "select count(*) n from communities where created_by=$1 and created_at>now()-interval '7 days'",
-                uid,
-              )
-            ).n,
-          ) >= 2
+          Buffer.byteLength(body) > 50000 ||
+          title.length < 3 ||
+          title.length > 300
         )
           throw Error();
-        const c = await one(
-          "insert into communities(slug,name,description,created_by) values($1,$2,$3,$4) returning id",
-          slug,
-          title,
-          body,
-          uid,
-        );
-        await run(
-          "insert into community_members(community_id,user_id,role) values($1,$2,'owner')",
-          c.id,
-          uid,
-        );
-        to = "/c/" + slug;
-      }
-      if (op === "join" || op === "leave") {
-        await run("select id from communities where id=$1 for update", id);
-        await run(
-          op === "join"
-            ? "insert into community_members(community_id,user_id) values($1,$2) on conflict do nothing"
-            : "delete from community_members where community_id=$1 and user_id=$2 and role='member'",
-          id,
-          uid,
-        );
-        await run(
-          "update communities set member_count=(select count(*) from community_members where community_id=$1) where id=$1",
-          id,
-        );
-      }
-      if (op === "post" || op === "edit") {
-        if (!body || Buffer.byteLength(body) > 50000) throw Error();
         const c = await one("select * from communities where slug=$1", slug);
+        if (
+          !c ||
+          (!(await one(
+            "select 1 from community_members where community_id=$1 and user_id=$2 for share",
+            c.id,
+            uid,
+          )) &&
+            !(op === "edit" && user.role === "admin"))
+        )
+          throw Error();
         let pid = id;
         if (op === "post") {
-          if (
-            !(await one(
-              "select 1 from community_members where community_id=$1 and user_id=$2",
-              c.id,
-              uid,
-            ))
-          )
-            throw Error();
           pid = (
             await one(
               "insert into posts(community_id,author_id,title,content,content_text,is_spoiler,hot_rank) values($1,$2,$3,'{}',$4,$5,hot_rank(0,now())) returning id",
@@ -290,15 +336,7 @@ export async function act(f: FormData) {
             id,
             c.id,
           );
-          if (
-            !p ||
-            (!(await can(c.id)) &&
-              (p.locked ||
-                p.status !== "published" ||
-                p.author_id !== uid ||
-                Date.now() - Number(new Date(p.created_at)) > 86400000))
-          )
-            throw Error();
+          if (!p || !canEditPost(p, uid, await can(c.id))) throw Error();
           await run(
             "update posts set title=$1,content_text=$2,is_spoiler=$3,edited_at=now() where id=$4",
             title,
@@ -500,6 +538,7 @@ export async function act(f: FormData) {
               );
           }
         } else {
+          if (!target) throw Error();
           if (op === "remove" && target.author_id === uid)
             await run(
               "update " + table + " set status='removed' where id=$1",
@@ -514,6 +553,7 @@ export async function act(f: FormData) {
                 target.author_id,
               );
             } else if (op === "lock" || op === "pin") {
+              if (comment) throw Error();
               const col = op === "lock" ? "locked" : "pinned";
               await run(
                 "update posts set " + col + "=not " + col + " where id=$1",
