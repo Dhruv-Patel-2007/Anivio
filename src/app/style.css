@@ -642,10 +642,14 @@ p {
   border-radius: 24px;
   padding: 4px 12px;
   margin: 8px 0;
+  text-align: left;
 }
 .tag img {
   border-radius: 50%;
+  width: 20px;
   height: 20px;
+  flex: none;
+  object-fit: cover;
 }
 .line {
   flex-wrap: wrap;

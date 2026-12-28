@@ -19,6 +19,14 @@ The same cases run in the disposable database test. Check repeated joins and lea
 
 M4.3 passed strict TypeScript, 39 Vitest tests and ten Chrome journeys with one worker and a four-minute per-test timeout. An additional Chrome run passed the expired-session join rollback check.
 
+### M4.5 feed verification
+
+Extracted feed sort normalization, safe excerpt truncation and cursor pagination into `src/modules/feed.ts`. Unsupported `sort` values normalize to the saved preference or `Hot`, feed sort tabs expose `aria-current="page"`, pagination links retain the active `sort` alongside `after`, stale or out-of-scope cursors recover to page one with a status notice instead of an empty dead end, and excerpts avoid splitting `@[MAL_ID]` markers.
+
+Community empty feeds show a dedicated `"Start the first discussion →"` link when joined without duplicating the sidebar `"Create post →"` link. Mobile `.tag img` thumbnails preserve their circular aspect ratio at 320px.
+
+Verified in disposable PGlite (`src/test/feed.test.ts` and `src/test/database.test.ts`): pinned posts stay first across `Hot`, `New` and `Best`; 35 posts with identical `score`, `hot_rank`, `wilson_lower` and `created_at` paginate cleanly across the 30-post boundary (39 visible rows, zero duplicates or skips); `New` and `Best` select the expected winners; `filtered`, `removed`, shadowbanned, deleted-author and cross-community posts stay excluded; spoiler media stays `null`; and stale, filtered, removed and cross-community cursors recover to page one. Chrome tests in `e2e/feed.spec.ts` covered `/feed` and `/c/anime` sorting, `320`–`1440px` overflow checks, `390px` axe WCAG 2.2 AA, stale cursor recovery, empty community feed, pinned ordering and spoiler-safe excerpts.
+
 ### M4.4 directory verification
 
 Read-only dev-m4 queries returned eight communities, one joined and seven discoverable for the test user. The two scopes were disjoint and signed-out rows contained no roles. A case-insensitive slug search returned one result and wildcard characters were treated literally. Signed-out Chrome checked the directory, unified search, a guest membership filter and an empty query result at 320, 390, 640, 768, 1024 and 1440px. The two populated views passed the selected mobile axe checks.

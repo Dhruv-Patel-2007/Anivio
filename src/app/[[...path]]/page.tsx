@@ -15,6 +15,12 @@ import {
 import { catalog, Show, seasonOptions } from "@/modules/metadata";
 import { act } from "@/modules/actions";
 import { canCreateCommunity } from "@/modules/community";
+import {
+  feedPage,
+  feedSorts,
+  normalizeFeedSort,
+  excerpt,
+} from "@/modules/feed";
 import { CreateCommunity } from "@/components/CreateCommunity";
 import {
   CommunityDirectory,
@@ -110,8 +116,7 @@ async function PageContent({ params, searchParams }: Params) {
     uid = me?.id,
     jar = await cookies(),
     prefSortRaw = jar.get("pref_sort")?.value,
-    prefSort =
-      prefSortRaw === "New" || prefSortRaw === "Best" ? prefSortRaw : "Hot",
+    prefSort = normalizeFeedSort(prefSortRaw),
     prefView = jar.get("pref_view")?.value === "grid" ? "grid" : "list",
     profile = me?.username
       ? "/u/" + me.username
@@ -246,45 +251,33 @@ async function PageContent({ params, searchParams }: Params) {
         </details>
       </>
     );
-  const posts = async (where = "true", args: any[] = [], limit = 30) => {
-    const activeSort = s.sort || prefSort;
-    const order =
-      activeSort === "New"
-        ? "created_at"
-        : activeSort === "Best"
-          ? "wilson_lower"
-          : "hot_rank";
-    const paginate = limit === 30 && where !== "id=$1";
-    const cursor =
-      paginate &&
-      /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(s.after || "")
-        ? s.after
-        : null;
-    const tuple = "(p.pinned,p." + order + ",p.created_at,p.id)";
-    const boundary = cursor
-      ? " and " +
-        tuple +
-        " < (select pinned," +
-        order +
-        ",created_at,id from visible_posts where id=$" +
-        (args.length + 1) +
-        ")"
-      : "";
-    const rows = await q(
-      "select p.*, (select json_agg(m) from post_media m where m.post_id=p.id and not p.is_spoiler) media, (select json_agg(entity_id) from post_tags where post_id=p.id) tags from visible_posts p where " +
-        "(" +
-        where +
-        ")" +
-        boundary +
-        " order by pinned desc," +
-        order +
-        " desc,created_at desc,id desc limit " +
-        (paginate ? limit + 1 : limit),
-      ...args,
-      ...(cursor ? [cursor] : []),
-    );
+  const posts = async (
+    where = "true",
+    args: any[] = [],
+    limit = 30,
+    community?: Row,
+  ) => {
+    const activeSort = normalizeFeedSort(s.sort, prefSort);
+    const { rows, nextCursor, staleCursor } = await feedPage(q, {
+      where,
+      args,
+      sort: activeSort,
+      after: s.after,
+      limit,
+    });
     if (!rows.length)
-      return (
+      return community ? (
+        <p>
+          No discussions in c/{community.slug} yet.{" "}
+          {community.role ? (
+            <a href={"/c/" + community.slug + "/submit"}>
+              Start the first discussion →
+            </a>
+          ) : (
+            <a href="/communities">Explore communities →</a>
+          )}
+        </p>
+      ) : (
         <p>
           No discussions yet. <a href="/communities">Explore communities →</a>
         </p>
@@ -301,7 +294,7 @@ async function PageContent({ params, searchParams }: Params) {
       );
       shows.push(...snapshots.map((r) => r.obj));
     }
-    const cards = rows.slice(0, limit).map((p) => {
+    const cards = rows.map((p) => {
       const dest = "/c/" + p.slug + "/p/" + p.id,
         c = communities.find((x) => x.id === p.community_id);
       const tags = shows.filter((a) => p.tags?.includes(a.id));
@@ -330,7 +323,7 @@ async function PageContent({ params, searchParams }: Params) {
                           text:
                             dest === url
                               ? p.content_text
-                              : p.content_text.slice(0, 300),
+                              : excerpt(p.content_text),
                         }
                   }
                   render={(text) =>
@@ -378,9 +371,17 @@ async function PageContent({ params, searchParams }: Params) {
     });
     return (
       <>
+        {staleCursor && (
+          <p role="status">
+            That page link is outdated — showing the latest discussions.
+          </p>
+        )}
         {cards}
-        {paginate && rows.length > limit && (
-          <a className="row" href={link({ after: rows[limit - 1].id })}>
+        {nextCursor && (
+          <a
+            className="row"
+            href={link({ sort: activeSort, after: nextCursor })}
+          >
             Next discussions →
           </a>
         )}
@@ -830,18 +831,27 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
         <div className="columns">
           <div>
             <h1>{c?.name || "Discussions"}</h1>
-            <div className="line">
-              {["Hot", "New", "Best"].map((t) => (
-                <a
-                  className={(s.sort || prefSort) === t ? "active" : ""}
-                  key={t}
-                  href={"?sort=" + t}
-                >
-                  {t}
-                </a>
-              ))}
+            <div className="line" role="navigation" aria-label="Feed sort">
+              {feedSorts.map((t) => {
+                const active = normalizeFeedSort(s.sort, prefSort) === t;
+                return (
+                  <a
+                    className={active ? "active" : ""}
+                    aria-current={active ? "page" : undefined}
+                    key={t}
+                    href={"?sort=" + t}
+                  >
+                    {t}
+                  </a>
+                );
+              })}
             </div>
-            {await posts(c ? "community_id=$1" : "true", c ? [c.id] : [])}
+            {await posts(
+              c ? "community_id=$1" : "true",
+              c ? [c.id] : [],
+              30,
+              c,
+            )}
           </div>
           <aside>
             {c && (

@@ -7,6 +7,7 @@ import { migrations, seed } from "../../scripts/seed.mjs";
 import { insertCommunity } from "@/modules/community";
 import { membershipCases } from "./membershipCases";
 import { communityPage, directoryFilters, pageSize } from "@/modules/directory";
+import { feedPage, feedPageSize } from "@/modules/feed";
 test("seed, ranking, depth cap and duplicate vote constraint", async () => {
   const db = new PGlite({ extensions: { ltree, citext, pg_trgm } });
   try {
@@ -19,6 +20,136 @@ test("seed, ranking, depth cap and duplicate vote constraint", async () => {
           (await tx.query<Record<string, unknown>>(statement, args)).rows,
       ),
     );
+    const feedRollback = Symbol("feedRollback");
+    await db
+      .transaction(async (tx) => {
+        const run = async (statement: string, ...args: unknown[]) =>
+          (await tx.query<Record<string, unknown>>(statement, args)).rows;
+        const [author] = (await run(
+          "insert into users(username) values('FeedAuthor') returning id",
+        )) as { id: string }[];
+        const [shadow] = (await run(
+          "insert into users(username,is_shadowbanned) values('FeedShadow',true) returning id",
+        )) as { id: string }[];
+        const [gone] = (await run(
+          "insert into users(username,is_deleted) values(null,true) returning id",
+        )) as { id: string }[];
+        const [comm] = (await run(
+          "insert into communities(slug,name,description,created_by) values('feed-test','Feed Test','Testing',$1) returning id",
+          author.id,
+        )) as { id: string }[];
+        const [otherComm] = (await run(
+          "insert into communities(slug,name,description,created_by) values('feed-other','Feed Other','Other',$1) returning id",
+          author.id,
+        )) as { id: string }[];
+        const tiedTime = "2026-12-01T12:00:00.000Z";
+        const [pinned] = (await run(
+          "insert into posts(community_id,author_id,title,content,content_text,pinned,score,ups,downs,wilson_lower,hot_rank,created_at) values($1,$2,'Pinned older post','{}','pin body',true,-5,0,5,0,-10,'2025-01-01T00:00:00Z') returning id",
+          comm.id,
+          author.id,
+        )) as { id: string }[];
+        for (let i = 1; i <= 35; i++) {
+          await run(
+            "insert into posts(community_id,author_id,title,content,content_text,score,ups,downs,wilson_lower,hot_rank,created_at) values($1,$2,$3,'{}','body',5,5,0,wilson_lower(5,0),hot_rank(5,$4::timestamptz),$4::timestamptz)",
+            comm.id,
+            author.id,
+            `Tied post ${i}`,
+            tiedTime,
+          );
+        }
+        const [bestWinner] = (await run(
+          "insert into posts(community_id,author_id,title,content,content_text,score,ups,downs,wilson_lower,hot_rank,created_at) values($1,$2,'Best ratio post','{}','best body',80,85,5,wilson_lower(85,5),hot_rank(80,'2026-11-01T00:00:00Z'),'2026-11-01T00:00:00Z') returning id",
+          comm.id,
+          author.id,
+        )) as { id: string }[];
+        const [newest] = (await run(
+          "insert into posts(community_id,author_id,title,content,content_text,score,ups,downs,wilson_lower,hot_rank,created_at) values($1,$2,'Newest post','{}','new body',0,0,0,0,hot_rank(0,now()+interval '1 hour'),now()+interval '1 hour') returning id",
+          comm.id,
+          author.id,
+        )) as { id: string }[];
+        const [filtered] = (await run(
+          "insert into posts(community_id,author_id,title,content,content_text,status) values($1,$2,'Filtered post','{}','hidden','filtered') returning id",
+          comm.id,
+          author.id,
+        )) as { id: string }[];
+        const [removed] = (await run(
+          "insert into posts(community_id,author_id,title,content,content_text,status) values($1,$2,'Removed post','{}','hidden','removed') returning id",
+          comm.id,
+          author.id,
+        )) as { id: string }[];
+        await run(
+          "insert into posts(community_id,author_id,title,content,content_text) values($1,$2,'Shadow post','{}','hidden')",
+          comm.id,
+          shadow.id,
+        );
+        await run(
+          "insert into posts(community_id,author_id,title,content,content_text) values($1,$2,'Deleted author post','{}','hidden')",
+          comm.id,
+          gone.id,
+        );
+        const [otherPost] = (await run(
+          "insert into posts(community_id,author_id,title,content,content_text) values($1,$2,'Other community post','{}','other') returning id",
+          otherComm.id,
+          author.id,
+        )) as { id: string }[];
+        const [spoilerPost] = (await run(
+          "insert into posts(community_id,author_id,title,content,content_text,is_spoiler) values($1,$2,'Spoiler post','{}','secret twist',true) returning id",
+          comm.id,
+          author.id,
+        )) as { id: string }[];
+        await run(
+          "insert into post_media(post_id,storage_key,width,height,mime_type,size_bytes,alt_text) values($1,'posts/spoiler.webp',100,100,'image/webp',1000,'secret alt')",
+          spoilerPost.id,
+        );
+        for (const sort of ["Hot", "New", "Best"] as const) {
+          const p1 = await feedPage(run, {
+            where: "community_id=$1",
+            args: [comm.id],
+            sort,
+          });
+          expect(p1.staleCursor).toBe(false);
+          expect(p1.rows).toHaveLength(feedPageSize);
+          expect(p1.rows[0].id).toBe(pinned.id);
+          expect(p1.nextCursor).toBeTruthy();
+          if (sort === "New") expect(p1.rows[1].id).toBe(newest.id);
+          if (sort === "Best") expect(p1.rows[1].id).toBe(bestWinner.id);
+          const p2 = await feedPage(run, {
+            where: "community_id=$1",
+            args: [comm.id],
+            sort,
+            after: p1.nextCursor!,
+          });
+          expect(p2.nextCursor).toBeNull();
+          const combined = [...p1.rows, ...p2.rows];
+          expect(combined).toHaveLength(39);
+          expect(new Set(combined.map((r) => r.id)).size).toBe(39);
+          const titles = combined.map((r) => r.title);
+          for (const hidden of [
+            "Filtered post",
+            "Removed post",
+            "Shadow post",
+            "Deleted author post",
+            "Other community post",
+          ])
+            expect(titles).not.toContain(hidden);
+          const spoilerRow = combined.find((r) => r.id === spoilerPost.id);
+          expect(spoilerRow?.media).toBeNull();
+        }
+        for (const badCursor of [filtered.id, removed.id, otherPost.id]) {
+          const recovered = await feedPage(run, {
+            where: "community_id=$1",
+            args: [comm.id],
+            sort: "Hot",
+            after: badCursor,
+          });
+          expect(recovered.staleCursor).toBe(true);
+          expect(recovered.rows[0].id).toBe(pinned.id);
+        }
+        throw feedRollback;
+      })
+      .catch((e) => {
+        if (e !== feedRollback) throw e;
+      });
     await db.transaction(async (tx) => {
       const [alice] = (
         await tx.query<{ id: string }>(
