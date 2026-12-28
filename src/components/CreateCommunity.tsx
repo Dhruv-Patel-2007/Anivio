@@ -1,9 +1,11 @@
 "use client";
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { createCommunity } from "@/modules/actions";
 import type { CommunityDraft } from "@/modules/community";
 
 export function CreateCommunity() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const [state, submit, pending] = useActionState(createCommunity, null);
   const form = useRef<HTMLFormElement>(null);
   const issue = state?.issue;
@@ -53,7 +55,7 @@ export function CreateCommunity() {
           {issue.message}
         </p>
       )}
-      <button className="primary" disabled={pending}>
+      <button className="primary" disabled={!ready || pending}>
         {pending ? "Creating…" : "Create"}
       </button>
     </form>
