@@ -30,9 +30,18 @@ test("moderation routes return HTTP 404 for unauthorized users and operational e
   const map = await request.get("/sitemap.xml");
   expect(map.status()).toBe(200);
   expect(await map.text()).toContain("/privacy");
+  const robotsTxt = await request.get("/robots.txt");
+  expect(robotsTxt.status()).toBe(200);
+  const robotsBody = await robotsTxt.text();
+  expect(robotsBody).toContain("Disallow: /mod");
+  expect(robotsBody).toContain("Disallow: /c/*/submit");
+  expect(robotsBody).toContain("/sitemap.xml");
+  const icon = await request.get("/icon.svg");
+  expect(icon.status()).toBe(200);
+  expect(icon.headers()["content-type"]).toContain("image/svg+xml");
 
   // Regular signed-in user still receives real HTTP 404 on /mod and /mod/log,
-  // and can load /notifications cleanly.
+  // can load /notifications cleanly, and /c/anime/submit sets noindex.
   await page.goto("/auth/signin");
   await page.getByText("Try a local account").click();
   const username = "safe" + Date.now();
@@ -42,4 +51,8 @@ test("moderation routes return HTTP 404 for unauthorized users and operational e
   expect((await page.goto("/mod"))?.status()).toBe(404);
   expect((await page.goto("/mod/log"))?.status()).toBe(404);
   expect((await page.goto("/notifications"))?.status()).toBe(200);
+  await page.goto("/c/anime/submit");
+  expect(
+    await page.locator('meta[name="robots"]').first().getAttribute("content"),
+  ).toContain("noindex");
 });

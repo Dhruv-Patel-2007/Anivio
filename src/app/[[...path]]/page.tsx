@@ -69,7 +69,10 @@ export async function generateMetadata({ params }: Params) {
       : path[0];
   const canonical = new URL(
     "/" + path.map(encodeURIComponent).join("/"),
-    process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
+    (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(
+      /\/+$/,
+      "",
+    ),
   ).href;
   return {
     title: title ? title + " · Anivio" : "Anivio · Discover anime",
@@ -77,9 +80,17 @@ export async function generateMetadata({ params }: Params) {
     openGraph: { title: title || "Anivio", url: canonical },
     robots: {
       index:
-        !["auth", "mod", "me", "search", "notifications", "problem"].includes(
-          path[0],
-        ) && path[2] !== "watchlist",
+        ![
+          "auth",
+          "mod",
+          "me",
+          "search",
+          "notifications",
+          "problem",
+          "watchlist",
+        ].includes(path[0]) &&
+        path[2] !== "watchlist" &&
+        path[2] !== "submit",
     },
   };
 }
