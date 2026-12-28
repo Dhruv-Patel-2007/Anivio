@@ -19,6 +19,16 @@ The same cases run in the disposable database test. Check repeated joins and lea
 
 M4.3 passed strict TypeScript, 39 Vitest tests and ten Chrome journeys with one worker and a four-minute per-test timeout. An additional Chrome run passed the expired-session join rollback check.
 
+### M4.8 content controls verification
+
+Extracted `canEditPost()` and `isUuid()` into `src/modules/controls.ts` and shared them across the `Edit` button visibility, `/c/[slug]/submit?edit=` page guard (returning HTTP 404 for malformed UUIDs, locked posts, non-published posts, expired 24-hour author windows, and unauthorized users), and the `op === "edit"` server action. Also required community membership alongside `canEditPost()` when showing the `Edit` link to ordinary authors.
+
+Hardened `src/modules/actions.ts` to validate post title lengths (`3–300`) before database writes, guard missing moderation targets before checking `target.author_id`, and reject `lock` and `pin` actions targeted at `kind=comment`. Replaced `ilike '%...%'` on comment search with literal `strpos(lower(content), lower($1)) > 0` so `%` and `_` act as literal characters.
+
+The full 18-journey Playwright run also caught two critical bugs, both fixed: (1) `/c/[slug]/submit` bypassed the outer `<Suspense>` skeleton so malformed, locked, expired and unauthorized `?edit=` URLs return a real HTTP 404 instead of HTTP 200; and (2) `Editor.tsx` now tags saved drafts with a server-derived `version` (latest post ID for new posts, `edited_at`/`created_at` for edits) so a published spoiler draft can never leak back into the next new post composer in the same community.
+
+Added unit tests in `src/test/controls.test.ts` and a three-account Chrome journey in `e2e/controls.spec.ts` covering owner/author/outsider permissions, malformed edit UUID 404, locked reply/edit suppression while preserving owner edit access, literal `%` comment search, and spoiler isolation across feeds, search tabs and direct links.
+
 ### M4.6 composer verification
 
 Hardened `src/modules/document.ts` with `.strict()` node and `attrs` schemas, restricted `marks` to text nodes, required `attrs.level` on headings only, and joined list items with newlines when flattening searchable text. Hardened `src/components/Editor.tsx` to read `@` mentions at the cursor position instead of document end, support `ArrowDown`, `ArrowUp`, `Enter` and `Escape` keyboard selection, handle non-200 `/api/search/anime` responses without crashing, guard `Preview` until Tiptap mounts, resolve `@[MAL_ID]` titles inside `Preview`, expose `role="textbox"`, `aria-multiline="true"`, `aria-label="Post body"`, and transaction-synced `aria-pressed` toolbar states, recover safely from corrupt `sessionStorage` drafts, restore edit drafts across reloads, and provide `"Discard draft"`.
