@@ -60,13 +60,19 @@ export async function changeRole(
     : "Moderator returned to member.";
 }
 export async function reveal(kind: string, id: string) {
+  if (
+    (kind !== "post" && kind !== "comment") ||
+    typeof id !== "string" ||
+    !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)
+  )
+    return null;
   const [r] = await q(
     kind === "post"
-      ? "select content_text as body from visible_posts where id=$1"
-      : "select content as body from visible_comments where id=$1",
+      ? "select content_text as body from visible_posts where is_spoiler and id=$1"
+      : "select content as body from visible_comments where is_spoiler and id=$1",
     id,
   );
-  return r?.body || "Unavailable";
+  return r?.body ?? null;
 }
 async function notifyMentions(
   run: import("@/lib/db").Query,

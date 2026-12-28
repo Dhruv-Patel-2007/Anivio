@@ -1,3 +1,4 @@
+import { feedPage, feedSort, sorts, type FeedScope } from "@/modules/feed";
 import { positive, pageOf, MAX_INTEGER } from "@/modules/metadata/episodes";
 import { episodePage } from "@/modules/metadata";
 import { Suspense } from "react";
@@ -246,43 +247,30 @@ async function PageContent({ params, searchParams }: Params) {
         </details>
       </>
     );
-  const posts = async (where = "true", args: any[] = [], limit = 30) => {
-    const activeSort = s.sort || prefSort;
-    const order =
-      activeSort === "New"
-        ? "created_at"
-        : activeSort === "Best"
-          ? "wilson_lower"
-          : "hot_rank";
-    const paginate = limit === 30 && where !== "id=$1";
-    const cursor =
-      paginate &&
-      /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(s.after || "")
-        ? s.after
-        : null;
-    const tuple = "(p.pinned,p." + order + ",p.created_at,p.id)";
-    const boundary = cursor
-      ? " and " +
-        tuple +
-        " < (select pinned," +
-        order +
-        ",created_at,id from visible_posts where id=$" +
-        (args.length + 1) +
-        ")"
-      : "";
-    const rows = await q(
-      "select p.*, (select json_agg(m) from post_media m where m.post_id=p.id and not p.is_spoiler) media, (select json_agg(entity_id) from post_tags where post_id=p.id) tags from visible_posts p where " +
-        "(" +
-        where +
-        ")" +
-        boundary +
-        " order by pinned desc," +
-        order +
-        " desc,created_at desc,id desc limit " +
-        (paginate ? limit + 1 : limit),
-      ...args,
-      ...(cursor ? [cursor] : []),
+  const activeSort = feedSort(s.sort, prefSort);
+  const posts = async (scope: FeedScope) => {
+    const { rows, previous, next, restart } = await feedPage(
+      q,
+      scope,
+      activeSort,
+      s,
     );
+    function pageLink(boundary: Record<string, string> = {}) {
+      const params = new URLSearchParams(s);
+      params.delete("after");
+      params.delete("before");
+      params.set("sort", activeSort);
+      for (const [key, value] of Object.entries(boundary))
+        params.set(key, value);
+      return url + "?" + params;
+    }
+    if (restart)
+      return (
+        <p>
+          This page is no longer available.{" "}
+          <a href={pageLink()}>Return to the first page</a>
+        </p>
+      );
     if (!rows.length)
       return (
         <p>
@@ -301,7 +289,7 @@ async function PageContent({ params, searchParams }: Params) {
       );
       shows.push(...snapshots.map((r) => r.obj));
     }
-    const cards = rows.slice(0, limit).map((p) => {
+    const cards = rows.map((p) => {
       const dest = "/c/" + p.slug + "/p/" + p.id,
         c = communities.find((x) => x.id === p.community_id);
       const tags = shows.filter((a) => p.tags?.includes(a.id));
@@ -379,10 +367,19 @@ async function PageContent({ params, searchParams }: Params) {
     return (
       <>
         {cards}
-        {paginate && rows.length > limit && (
-          <a className="row" href={link({ after: rows[limit - 1].id })}>
-            Next discussions →
-          </a>
+        {(previous || next) && (
+          <nav className="line" aria-label="Discussion pages">
+            {previous && (
+              <a rel="prev" href={pageLink({ before: previous })}>
+                ← Previous discussions
+              </a>
+            )}
+            {next && (
+              <a rel="next" href={pageLink({ after: next })}>
+                Next discussions →
+              </a>
+            )}
+          </nav>
         )}
       </>
     );
@@ -408,7 +405,10 @@ async function PageContent({ params, searchParams }: Params) {
   );
   async function thread(id: string) {
     if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)) notFound();
-    const [p] = await q("select * from visible_posts where id=$1", id);
+    const [p] = await q(
+      "select slug,locked from visible_posts where id=$1",
+      id,
+    );
     if (p && section === "c" && p.slug !== key) notFound();
     const branch = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(
       s.branch || "",
@@ -477,7 +477,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
     }
     return (
       <div className="reading">
-        {p ? await posts("id=$1", [id]) : <p>[Removed]</p>}
+        {p ? await posts({ kind: "post", id }) : <p>[Removed]</p>}
         {p && !p.locked && reply(id)}
         <h2>Conversation</h2>
         {branch && <a href={url}>← Full discussion</a>}
@@ -489,12 +489,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
     );
   }
   async function Discussions({ showId }: { showId?: number }) {
-    return showId
-      ? posts(
-          "id in (select post_id from post_tags where entity_id=$1) or linked_mal_id=$1",
-          [showId],
-        )
-      : posts("true", [], 2);
+    return posts(showId ? { kind: "anime", id: showId } : { kind: "trending" });
   }
   async function render() {
     if (section === "auth") {
@@ -830,18 +825,27 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
         <div className="columns">
           <div>
             <h1>{c?.name || "Discussions"}</h1>
-            <div className="line">
-              {["Hot", "New", "Best"].map((t) => (
+            <nav aria-label="Discussion order" className="line">
+              {sorts.map((t) => (
                 <a
-                  className={(s.sort || prefSort) === t ? "active" : ""}
                   key={t}
                   href={"?sort=" + t}
+                  aria-current={activeSort === t ? "page" : undefined}
+                  className={activeSort === t ? "active" : ""}
                 >
                   {t}
                 </a>
               ))}
-            </div>
-            {await posts(c ? "community_id=$1" : "true", c ? [c.id] : [])}
+            </nav>
+            <small>
+              {activeSort === "Hot"
+                ? "Recent activity ranked by votes and post age."
+                : activeSort === "Best"
+                  ? "Highest approval, weighted by vote count."
+                  : "Most recently published first."}{" "}
+              Pinned posts appear first.
+            </small>
+            {await posts(c ? { kind: "community", id: c.id } : { kind: "all" })}
           </div>
           <aside>
             {c && (
@@ -947,7 +951,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
             </div>
           )}
           <h2>Posts</h2>
-          {await posts("author_id=$1", [u.id])}
+          {await posts({ kind: "author", id: u.id })}
           <h2>Comments</h2>
           {await comments("author_id=$1", u.id)}
         </>
@@ -1194,10 +1198,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
         )}
         {search && <SearchTabs query={query} active={s.tab || "Anime"} />}
         {search && s.tab === "Posts" ? (
-          await posts(
-            "not is_spoiler and (search @@ plainto_tsquery('english',$1) or title % $1)",
-            [query],
-          )
+          await posts({ kind: "search", query })
         ) : search && s.tab === "Comments" ? (
           await comments(
             "not is_spoiler and content ilike $1",
@@ -1332,7 +1333,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
   async function comments(where: string, arg: string) {
     return (
       await q(
-        "select * from visible_comments where " +
+        "select id,is_spoiler,case when not is_spoiler then content end content from visible_comments where " +
           where +
           " order by created_at desc limit 50",
         arg,
