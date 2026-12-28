@@ -5,6 +5,26 @@
 
 ## Ice implementation notes
 
+### M4.7 private development bucket
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com/), open R2 Object Storage. Review [included usage and overages](https://developers.cloudflare.com/r2/pricing/) before accepting any subscription. Standard storage has a monthly free allowance and excess usage is billable. Local tests can run without subscribing.
+2. Create a separate Standard bucket such as `anivio-dev-m4`. Leave public access and r2.dev disabled. Add a lifecycle rule limited to `staging/` to delete abandoned originals after one day. Never apply that rule to `posts/`.
+3. Under the bucket settings, add the following CORS policy for local browser PUTs. Adjust the origins if your development port changes.
+
+```json
+[
+  {
+    "AllowedOrigins": ["http://localhost:3000", "http://127.0.0.1:3000"],
+    "AllowedMethods": ["PUT"],
+    "AllowedHeaders": ["Content-Type"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+4. In R2 API tokens, create an [Object Read and Write token](https://developers.cloudflare.com/r2/api/s3/tokens/) scoped to this bucket only. Save the account ID, bucket name, Access Key ID and Secret Access Key privately in `.env.local` as `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`. Leave `R2_PUBLIC_URL` empty for local development. Keep Redis configured. Never share tokens, request signatures or signed URLs.
+5. Confirm the Neon endpoint matches dev-m4 before restarting. Test an image on a disposable post, check the published result and verify that an abandoned upload is cleaned up. Hosted environments still require an isolated delivery origin restricted to published objects.
+
 M4.6 browser tests switch between disposable accounts in a single tab. Keep cookies in memory and exclude browser storage and drafts from logs. On a shared machine, discard private drafts before handing over the browser. Session storage separates drafts in the UI but remains accessible to someone with access to the same browser profile. A storage warning means the latest changes may be lost on reload.
 
 For browser regressions use a clean copy without environment files, unset inherited service credentials and use a dedicated port with server reuse disabled. The account test deletes a temporary user. Confirm `/u/[username]` returns 200 before deletion, then 404 for the deleted profile and its watchlist. Confirm another visitor gets 404 for a private list. For Discord, keep the issuer set to `https://discord.com` and use the same registered hostname throughout the flow. Never log callback parameters or session cookies.

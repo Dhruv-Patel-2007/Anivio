@@ -1,6 +1,6 @@
 # Anivio | Team handover and implementation context
 
-**M4.6 handover · Three-person project**
+**M4.7 partial handover · Three-person project**
 
 Start with [Rohit’s short handover](ROHIT_CONTEXT.md) for the branch status, commit map, latest results and next tasks. This longer guide covers setup, architecture and release checks.
 
@@ -10,7 +10,7 @@ Anivio helps people discover seasonal anime, track what they watch and find reco
 
 ## Project progress at a glance
 
-M3 merged through PR #4. M4 uses a separate development project. The [M4 verification record](docs/DEVELOPMENT.md#m4-community-verification) covers database setup, community roles, membership isolation, directory browsing, ranked discussion feeds and composer isolation. Next, verify staged images in M4.7.
+M3 merged through PR #4. M4 uses a separate development project. The [M4 verification record](docs/DEVELOPMENT.md#m4-community-verification) covers database setup, community roles, membership isolation, directory browsing, ranked discussion feeds and composer isolation. M4.7 passed isolated database and local media checks. Live Cloudflare uploads are pending.
 
 The [M3.7 verification record](docs/DEVELOPMENT.md#m37-outage-and-recovery-verification) covers simulated Tenrai and Redis failures. The [M3.8 audit](docs/DEVELOPMENT.md#m38-performance-accessibility-and-layout) covers poster loading, keyboard navigation, responsive layouts and remaining release checks.
 
@@ -49,7 +49,8 @@ Work through these checks in milestone order. Record the date, environment and r
 - [x] **M4.1–4.4 local** — Verified database setup, creation limits, roles, privacy, directory filtering and pagination.
 - [x] **M4.5 local** — Verified Hot, New and Best, bidirectional pagination, pinned posts and spoiler controls.
 - [x] **M4.6 local** — Tested preview, keyboard anime tagging, transactional publishing and draft recovery across two accounts.
-- [ ] **M4.7–4.9** — Review media and post controls. Connect Upstash and R2 in staging. Verify image publishing, rejected uploads and abandoned-file cleanup. Complete branch review and CI.
+- [x] **M4.7 offline** — Tested signing, WebP conversion, ownership, expiry, retry and cleanup with simulated storage.
+- [ ] **M4.7 live through M4.9** — Review media and post controls. Connect Upstash and R2 in staging. Verify image publishing, rejected uploads and abandoned-file cleanup. Complete branch review and CI.
 - [ ] **M5–M6** — Exercise a 1,000-comment conversation under load, concurrent votes and episode creation. Test saving a tagged anime on mobile and tracking a show with an unknown episode count.
 - [ ] **M7–M8** — Verify moderator boundaries, new-account limits, Redis failure behavior, notifications, cron execution and Sentry delivery. Complete accessibility, performance and policy reviews.
 - [ ] **M9** — Verify deployment rollback and restore an encrypted backup into an isolated database. Confirm the production domain, review starter content and complete the planned 50-person beta before wider release.
@@ -75,8 +76,8 @@ Work through these checks in milestone order. Record the date, environment and r
 | Local app connected to Neon | Verified from one development machine. Three migrations recorded and 30 visible posts returned. |
 | Google OAuth | The initial token exchange failed with `invalid_client`. After replacing the secret and restarting, Google returned to Anivio's username onboarding screen. A read-only Neon check changed from no linked Google account or active session to a linked account with an unexpired session. |
 | Onboarding and persistence | Google and Discord had distinct users with one active session and one saved show each. The earlier disposable account was anonymized, including its post and seven comments. |
-| TypeScript and Vitest | Strict type checking and all 43 tests passed at M4.6. |
-| Browser tests | All 17 Chrome journeys passed on isolated PGlite, including composer isolation, keyboard tagging, feed sorting, spoiler protection, membership rollback, role isolation, directory filters, joined-state persistence and accessibility. |
+| TypeScript and Vitest | Strict type checking and all 46 tests passed during M4.7. |
+| Browser tests | At M4.6 all 17 Chrome journeys passed on isolated PGlite, including composer isolation, keyboard tagging, feed sorting, spoiler protection, membership rollback, role isolation, directory filters, joined-state persistence and accessibility. |
 | Production | Hosted OAuth, uploads, telemetry, rate limiting, recovery and release checks remain open. |
 
 ## 2. Run the project
@@ -270,7 +271,7 @@ Share variable **names only**. Never commit or send `.env.local`, OAuth JSON fil
 | Public origin | `NEXT_PUBLIC_SITE_URL` | Local development uses localhost. Hosted validation requires HTTPS. Keep secrets out of public variables. |
 | Tenrai | `TENRAI_BASE_URL`, `LIVE_METADATA` | Optional base override. Preview can opt in with `LIVE_METADATA=true`. Persistent mode attempts live fetches on cache misses. |
 | Upstash | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Cache and limits implemented. Hosted behavior pending. |
-| Cloudflare R2 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` | Requires Redis and separate media origin. Live upload and cleanup pending. |
+| Cloudflare R2 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` | Requires Redis. Leave the public URL blank in development for private image delivery. Hosted media needs a separate origin. Live upload and cleanup pending. |
 | Scheduled work | `CRON_SECRET` | [Vercel schedule](vercel.json) defines daily execution at 03:15 UTC. Hosted execution pending. |
 | Sentry | `SENTRY_DSN` | Server hook removes user, request, extra and breadcrumb fields. Delivery and redaction checks pending. |
 
@@ -327,7 +328,7 @@ Preserve the M0–M9 order for release decisions. Each row separates existing wo
 | M1 · Foundation | Next.js, Ice shell, grid, SQL migrations and CI definition | Verify clean builds, responsive screens and preview deployment. |
 | M2 · Identity | Local Google and Discord sessions, profile settings, private lists and deletion verified | Validate both callbacks and external provider revocation in staging. |
 | M3 · Discovery | Seasons, global ranks, filters, snapshots, episode pages, watchlist progress, outage recovery and local accessibility and layout audit | Verify mobile 4G performance and manual accessibility before release. |
-| M4 · Publishing | Community creation, roles, directory, discussion feeds, composer and drafts verified locally. | Start with M4.7 signed uploads, then verify cleanup and content controls before integration. |
+| M4 · Publishing | Community creation, roles, directory, discussion feeds, composer and drafts verified locally. | Finish M4.7 live signed uploads, then verify cleanup and content controls before integration. |
 | M5 · Discussion | Thread paths, voting, ranking, spoiler reveal and branch navigation | Verify order, concurrent writes and hosted latency under load. |
 | M6 · Tracking | Private lists, previews, tagged posts and episode reuse | Test mobile preview accessibility, remote titles, unknown episode totals and concurrent thread creation. |
 | M7 · Safety | Reports, filtering, scoped review, administrator actions and audit protections | Test cross-community denial, abuse paths, Redis limits and all visibility surfaces. |

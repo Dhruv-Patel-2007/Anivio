@@ -87,6 +87,8 @@ The public directory and the Communities tab of search share a results view. Sea
   Preview the title, formatting, selected anime and spoiler notice without publishing. Restore title, body and spoiler choice on reload in the same tab. Separate drafts by account, community and edit target. Clear only the current draft after confirmed publication or explicit discard. Warn if storage fails. Attachments must be selected again after recovery.
 - **`FR-014` (Post Editing Window - P0)**: Authors can edit title, content, and tags within 24 hours of creation. Moderators can edit or lock posts at any time. Sets `edited_at` timestamp and displays `(edited)` badge.
 - **`FR-015` (Media Uploads via Cloudflare R2 - P1)**: Presigned direct upload URL via `/api/upload/sign`. Max 5MB per file, limited to `image/webp`, `image/jpeg`, `image/png`. Max 4 images per post. Mandatory `alt_text`.
+
+  New non-spoiler posts accept up to four static images. Each description must contain 1–500 characters after trimming. Publishing waits for uploads to finish. Remove images before marking a post as a spoiler. Unclaimed uploads expire after 24 hours.
 - **`FR-016` (Post Card & Placeholders - P0)**: Post cards display community, author, timestamp, title, excerpt, tags, vote controls, and comment count. Removed posts render placeholder preserving descendant comment tree.
 - **`FR-017` (Restricted Tiptap Schema - P0)**: Allow paragraphs, headings at levels 2–3, lists, quotes, text, hard breaks, code blocks and anime tags. M4.6 supports bold, italic, strike and inline code marks. Rich links and inline spoiler marks remain outside the current editor. Use the whole-post spoiler checkbox. Reject raw HTML nodes and embedded video.
 
@@ -236,7 +238,7 @@ sequenceDiagram
         Author->>Editor: Selects up to 4 images
         Editor->>Action: POST /api/upload/sign
         Action-->>Editor: Presigned R2 PUT URLs
-        Editor->>Storage: Direct PUT image bytes (WebP)
+        Editor->>Storage: PUT original JPEG, PNG or WebP into private staging
         Storage-->>Editor: 200 OK (ETags & Keys)
     end
     Author->>Editor: Clicks "Publish Post"
@@ -244,6 +246,9 @@ sequenceDiagram
     Action->>Action: Compare expected account with session
     Action->>Zod: Validate structured document JSON & metadata
     Zod-->>Action: Validated clean payload
+    opt Has attachments
+        Action->>Storage: Fetch owned originals and write validated WebP derivatives
+    end
     Action->>DB: BEGIN TRANSACTION
     Action->>DB: Verify membership in community
     Action->>DB: Insert row into `posts`

@@ -243,6 +243,7 @@ Discover uses the Ice layout above. The following layout applies to the feed.
 - **Comment Tree Layout**: Nested indentation with left border guides. Indentation depth capped at 3 visible levels on mobile (with "Continue this thread" links).
 
 ### 7. Post Composer (`/c/[slug]/submit`)
+- Label the file picker and number each image description. Keep Publish disabled during transfer and announce failures. If the author enables spoilers with images attached, show a removal prompt and keep Remove available.
 - **Layout**: Single column (720px centered) with live preview toggle.
 - The heading identifies the target community. Preview shows the title, formatted text, anime labels and a spoiler notice when selected. Edit returns to the same document.
 - Type `@` or use Tag anime. Show up to six matches. Use arrows and Enter to insert at the cursor, Escape to dismiss or select a title directly. Announce the selected title.

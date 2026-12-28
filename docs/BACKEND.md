@@ -5,6 +5,10 @@
 
 ## Ice implementation notes
 
+M4.7 binds Content-Type and Content-Length on three-minute PUT URLs. Recheck the actual byte count, MIME type and decoded format. Accept static JPEG, PNG or WebP up to 5 MiB and 25 million input pixels. Rotate, fit within 1920 × 1920 without enlargement and convert to WebP. Queue a fallback cleanup job before writing the derivative. During publication consume each unexpired upload once, verify the owner and non-spoiler destination, cancel the unclaimed fallback and enqueue removal of the original. Build job payloads with PostgreSQL JSON functions. Retry failures after an hour and reclaim locks older than 15 minutes. Skip deletion of referenced derivatives.
+
+With no development delivery origin, `GET /api/media?id=<media UUID>` checks visible, non-spoiler post membership of the image and streams only a processed WebP. The route returns 404 in production. It never accepts arbitrary storage keys.
+
 `publishPost(FormData)` handles creation and edits. It compares `expectedUser` with the authenticated session, parses the document once and returns an error or the committed post URL. `storePost` locks the active account and membership, then checks the target community, author, lock and edit window. Authorized moderators can edit published posts in their scope. Write the document, plain text and deduplicated anime references in one transaction. The server resolves labels from snapshots or trusted catalogue data. Unknown IDs fail before writing. Legacy `@[123]` references remain readable.
 
 When passing serialized JSON strings through the PostgreSQL driver, bind them as text and cast to JSONB in SQL. This keeps documents and catalogue snapshots as objects and tag lists as arrays on both Neon and PGlite. No M4.6 migration is required.

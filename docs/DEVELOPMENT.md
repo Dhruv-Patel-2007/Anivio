@@ -43,6 +43,14 @@ Neon exposed a JSON binding issue that PGlite did not reproduce. The driver enco
 
 Strict TypeScript and all 43 Vitest tests passed. The isolated optimized build and shared route budget check passed at an estimated 145,288 gzip bytes. The isolated Chrome suite passed 15 non-composer journeys. Two new error assertions matched both the form and Next.js route announcer. Scoping them to main content fixed the tests and both composer journeys passed on rerun. They exercise two accounts in one tab, two communities, edit isolation, discard, failed submissions, keyboard tagging, reload, preview and successful publication. The browser suite uses disposable PGlite accounts. Real OAuth and R2 are outside these checks.
 
+### M4.7 media verification in progress
+
+TypeScript and all 46 Vitest cases passed. The two composer and two feed Chrome regressions passed. The isolated optimized build passed at 145,304 estimated gzip bytes for the shared route. An additional disposable preview enabled the image picker and simulated signing and PUT responses. Chrome verified failure recovery, blocked publication during transfer, alt text validity, spoiler handling and removal. The offline suite signs requests with synthetic credentials, simulates object reads and writes, checks the signed headers and rejects invalid types, corrupt bytes, missing descriptions, duplicates, spoilers and oversized batches. Sharp converted a 2400 × 1200 PNG to a 1920 × 960 WebP. Private preview tests cover missing media, staging keys and production denial.
+
+The dev-m4 endpoint matched the configured ID. Run `src/test/attachmentCases.ts` only on disposable tables. Temporary copies of users, communities, posts, uploads, jobs and post_media verified cross-account rejection, spoiler rejection, a single successful claim, expiry, abandoned derivatives, referenced-image protection, retry scheduling and stale lock recovery. The deletion callback only recorded keys in memory. The transaction rolled back. No migration was required.
+
+Live R2 testing remains open. Verify a real signed PUT from the allowed browser origin, converted image delivery, denied access to originals and cleanup of abandoned test objects. See [private development bucket](OPERATIONS.md#m47-private-development-bucket).
+
 ## M2 verification and regression checks
 
 Google and Discord sign-in, onboarding and watchlist persistence were verified locally on an isolated Neon branch. Each provider had a different owner, one active session and one saved title. Earlier tests covered logout, expiry, cleanup and account anonymization before that branch was recreated. Hosted OAuth callbacks and external provider revocation still need verification.

@@ -1,6 +1,6 @@
-# Anivio team handover · Rohit · Through M4.6
+# Anivio team handover · Rohit · Through M4.7 offline checks
 
-**Next up is M4.7 media handling.** M3 merged through [PR #4](https://github.com/Dhruv-Patel-2007/Anivio/pull/4). The M4.4 handover is on `feat/m4-communities` at `f8890e8`. M4.5 and M4.6 were verified and committed locally on that branch.
+**Next up is live M4.7 verification with private Cloudflare R2.** M3 merged through [PR #4](https://github.com/Dhruv-Patel-2007/Anivio/pull/4). The M4.4 handover is on `feat/m4-communities` at `f8890e8`. M4.5 and M4.6 were verified and committed locally on that branch.
 
 Anivio connects seasonal anime discovery, private watchlists and community discussions. The demo should let someone find a show in a post, save it without leaving the conversation and resume tracking it later.
 
@@ -20,6 +20,8 @@ Anivio connects seasonal anime discovery, private watchlists and community discu
 
 The repository history also credits Dhruv for account settings, discovery refinements and earlier pagination work. See [his handover](CONTEXT2.md) for that history and [the shared guide](CONTEXT.md) for the full application map.
 
+M4.7 passed 46 Vitest checks and strict TypeScript. Temporary dev-m4 tables verified attachment ownership, expiry, orphan protection and retries with simulated object deletion. The transaction rolled back. Follow the [private R2 setup](docs/OPERATIONS.md#m47-private-development-bucket) for the remaining live checks.
+
 ### M4 commit map
 
 | Work | App | Tests | Docs |
@@ -29,6 +31,7 @@ The repository history also credits Dhruv for account settings, discovery refine
 | Directory and search | `bca63f4` | `c1c18f3` | `49c76a5` |
 | Discussion feeds | `7af1480` | `7157a39` | [Verification](docs/DEVELOPMENT.md#m45-discussion-feeds) |
 | Post composer | `e999959` | `68de0ff` | [Verification](docs/DEVELOPMENT.md#m46-post-composer) |
+| Media handling | `d3d2b4c` | `402c1bc` | [Verification](docs/DEVELOPMENT.md#m47-media-verification-in-progress) |
 
 ## Reproduce the latest checks
 
@@ -47,7 +50,7 @@ Open [Communities](http://localhost:3000/communities). Use two browser profiles 
 pnpm exec playwright test --workers=1 --timeout=240000
 ```
 
-**Latest results** — Strict TypeScript, 43 Vitest tests and 17 Chrome journeys passed. The build and bundle check passed at 145,288 estimated gzip bytes. Two-account publishing tests passed on dev-m4 using temporary tables and rollback. All three sorts returned 30 global and five Anime posts on dev-m4. Temporary feed fixtures rolled back. The browser suite used a credential-free preview. Read-only M4 directory checks found eight communities, one joined and seven discoverable for the test account. Temporary database role tests rolled back. The two populated directory views passed the selected automated accessibility checks. These results cover local development. Hosted verification is still open.
+**M4.6 results** — Strict TypeScript, 43 Vitest tests and 17 Chrome journeys passed. The build and bundle check passed at 145,288 estimated gzip bytes. Two-account publishing tests passed on dev-m4 using temporary tables and rollback. All three sorts returned 30 global and five Anime posts on dev-m4. Temporary feed fixtures rolled back. The browser suite used a credential-free preview. Read-only M4 directory checks found eight communities, one joined and seven discoverable for the test account. Temporary database role tests rolled back. The two populated directory views passed the selected automated accessibility checks. These results cover local development. Hosted verification is still open.
 
 ## What remains
 
