@@ -238,6 +238,14 @@ export async function act(f: FormData) {
         throw Error();
       episodeTitle = anime.title;
     }
+    if (
+      op === "post" &&
+      (!body ||
+        Buffer.byteLength(body) > 50000 ||
+        title.length < 3 ||
+        title.length > 300)
+    )
+      throw Error();
     if (op === "post" && f.has("upload")) {
       if (
         !(await q(
@@ -387,6 +395,7 @@ export async function act(f: FormData) {
             show + " · Episode " + n,
             mal,
           );
+          if (!p) throw Error("Episodes community unavailable");
           await run(
             "insert into episode_threads(mal_id,episode_number,post_id) values($1,$2,$3)",
             mal,
@@ -401,7 +410,7 @@ export async function act(f: FormData) {
           "select * from visible_posts where id=$1 and not locked",
           id,
         );
-        if (!p || !body) throw Error();
+        if (!p || !body || body.length > 10000) throw Error();
         const parent = v("parent")
           ? await one(
               "select * from visible_comments where id=$1 and post_id=$2",
@@ -468,6 +477,7 @@ export async function act(f: FormData) {
             const val = Number(v("value")),
               votes = kind + "_votes",
               col = kind + "_id";
+            if (![-1, 0, 1].includes(val)) throw Error("Invalid vote value");
             const old = await one(
               "select value from " +
                 votes +
@@ -528,8 +538,9 @@ export async function act(f: FormData) {
             );
             if (
               await one(
-                "select 1 from reports r join users u on u.id=r.reporter_id where target_id=$1 and state='open' and u.created_at<r.created_at-interval '24 hours' having count(*)>=3",
+                "select 1 from reports r join users u on u.id=r.reporter_id where target_id=$1 and target_type=$2 and state='open' and u.created_at<r.created_at-interval '24 hours' having count(*)>=3",
                 id,
+                kind,
               )
             )
               await run(

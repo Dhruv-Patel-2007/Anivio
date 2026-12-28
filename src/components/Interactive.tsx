@@ -32,9 +32,10 @@ export function SearchBox({ hero = false }: { hero?: boolean }) {
           fetch("/api/search/anime?q=" + encodeURIComponent(text), {
             signal: c.signal,
           })
-            .then((r) => r.json())
+            .then((r) => (r.ok ? r.json() : []))
             .then((results) => {
-              if (!c.signal.aborted) list(results);
+              if (!c.signal.aborted)
+                list(Array.isArray(results) ? results : []);
             })
             .catch(() => {
               if (!c.signal.aborted) list([]);
@@ -212,7 +213,9 @@ export function Watch({
           </button>
           <form
             className="stack"
-            key={entry.updated_at + ""}
+            key={[entry.status, entry.episodes_watched, entry.score ?? ""].join(
+              ":",
+            )}
             onSubmit={(e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);

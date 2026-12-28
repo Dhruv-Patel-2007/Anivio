@@ -7,6 +7,24 @@
 
 ## M4 community verification
 
+### M5–M6 discussion and tracking verification
+
+Bypassed `<Suspense>` for `/c/[slug]/p/[id]` and verified raw post ownership and community slug in `thread()` so malformed UUIDs, nonexistent posts, and cross-community post URLs return real HTTP `404` while soft-removed posts inside their own community still display `[Removed]` with their surviving replies. Reused `isUuid()` in `thread()` and validated `?branch=` belongs to the current post, falling back to the full discussion instead of showing an empty thread.
+
+Hardened `src/modules/actions.ts` to validate vote values (`-1`, `0`, `1`), cap comment bodies at `10,000` characters before DB writes, scope the 3-report auto-filter check by `target_type`, and guard missing `episodes` community lookup during episode-thread creation. Hardened `SearchBox` in `src/components/Interactive.tsx` to check `r.ok` and `Array.isArray(results)` on `/api/search/anime` responses, and keyed the `Watch` dialog form by `[entry.status, entry.episodes_watched, entry.score ?? ""].join(":")` so edits and `+1 episode` updates never leave stale form defaults (fixing the previous `entry.updated_at` key that was omitted from the `watchlists` query).
+
+Added `src/test/discussion.test.ts` (PGlite 1,000-comment pagination across all 993 roots with zero duplicates or skips, depth 1–8 windowing and `deeper` flags, depth-9 rejection, deleted parent preserving visible children, shadowbanned and spoiler comment redaction, vote uniqueness/check constraints, `wilson_lower`, episode-thread uniqueness, and private watchlist isolation) and `e2e/discussion.spec.ts` (real HTTP `404` checks, HTTP 429 `SearchBox` resilience, 4-level nested thread continuation and bogus `?branch=` recovery, mobile `390px` anime tag preview, two-account private watchlist isolation, episode-thread reuse, and `+1 episode` modal sync).
+
+All 56 Vitest tests across 15 files, strict TypeScript, webpack build, bundle budget (`145,204` bytes gzip estimate), and 7 targeted Chrome E2E journeys (`controls`, `discovery`, `discussion`, `episodes`, `trust`) passed locally. Hosted PostgreSQL concurrency (`scripts/postgres-smoke.mjs`) and `k6` load testing remain release gates.
+
+### M4.7 media upload audit and unit tests
+
+Read `process.env` dynamically via `config()` and `isEnabled()` in `src/modules/media.ts` (and `isEnabled()` in `src/app/[[...path]]/page.tsx`) instead of capturing R2 variables at module import time. Added `isUuid()` and `typeof entry === "string"` validation, early disabled/empty checks, explicit missing-ownership (`!row`) rejection, `Body` and actual `bytes.byteLength` cap guards, `format` presence verification, rollback of staged `uploads` rows when `getSignedUrl()` fails, and strict single-segment `staging/`/`posts/` key validation (blocking path traversal and nested keys) in `cleanup()`.
+
+Moved `op === "post"` title/body length validation before `prepare(uid, f)` in `src/modules/actions.ts` to prevent wasted Sharp processing and orphan R2 uploads on invalid posts. Hardened `src/components/Upload.tsx` to check MIME type, `1–5 MB` bounds, `res.ok`, and `{ id, url }` presence with a functional state updater, and trimmed trailing slashes on `R2_PUBLIC_URL` when rendering post media in `src/app/[[...path]]/page.tsx`.
+
+Added `src/test/media.test.ts` (7 mocked unit tests covering dynamic config, MIME/size/rate-limit rejection, signing rollback, empty/disabled forms, count/UUID/duplicate/alt validation, missing ownership, spoofed SVG/oversized body rejection, real `sharp` WebP transcoding and atomic claim cleanup jobs, cleanup failure backoff and invalid-key skipping, and `POST /api/upload/sign` auth/origin/status guards). Live R2 bucket upload, CORS, and lifecycle verification remain open until isolated Cloudflare R2 and Upstash Redis credentials are configured.
+
 M4.1 used an empty dev-m4 database in a separate Neon development project. All three migrations, eight communities, eight owner rows and 30 tagged posts persisted after reconnecting. A read-only check after Google sign-in confirmed one active session, one Anime membership and a stored member count matching the two membership rows.
 
 M4.2 keeps the real account age unchanged. Use disposable PGlite accounts for creation. The database regression covers a new account, the 72-hour boundary, duplicate slugs, owner assignment, the third creation attempt and the rolling seven-day cutoff. M4.3 covers membership idempotency and role permissions.
