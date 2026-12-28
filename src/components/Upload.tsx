@@ -19,12 +19,20 @@ export default function Upload() {
           if (submit) submit.disabled = true;
           msg("Uploading…");
           try {
-            if (file.size > 5242880) throw Error();
-            const { id, url } = await fetch("/api/upload/sign", {
+            if (
+              file.size < 1 ||
+              file.size > 5242880 ||
+              !["image/jpeg", "image/png", "image/webp"].includes(file.type)
+            )
+              throw Error();
+            const res = await fetch("/api/upload/sign", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ size: file.size, type: file.type }),
-            }).then((r) => r.json());
+            });
+            if (!res.ok) throw Error();
+            const { id, url } = await res.json();
+            if (!id || !url) throw Error();
             if (
               !(
                 await fetch(url, {
@@ -35,7 +43,7 @@ export default function Upload() {
               ).ok
             )
               throw Error();
-            set([...files, id]);
+            set((current) => [...current, id]);
             msg("");
           } catch {
             msg("Upload failed. Check the size and format or try again later.");
