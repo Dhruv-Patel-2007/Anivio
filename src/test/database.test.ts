@@ -8,6 +8,7 @@ import { insertCommunity } from "@/modules/community";
 import { membershipCases } from "./membershipCases";
 import { feedCases } from "./feedCases";
 import { composerCases } from "./composerCases";
+import { attachmentCases } from "./attachmentCases";
 import { communityPage, directoryFilters, pageSize } from "@/modules/directory";
 test("seed, ranking, depth cap and duplicate vote constraint", async () => {
   const db = new PGlite({ extensions: { ltree, citext, pg_trgm } });
@@ -145,6 +146,12 @@ test("seed, ranking, depth cap and duplicate vote constraint", async () => {
     ).rejects.toThrow(/rewritten/);
     await vote();
     await expect(vote()).rejects.toThrow(/duplicate/);
+    await db.transaction((tx) =>
+      attachmentCases(
+        async (statement, ...args) =>
+          (await tx.query<Record<string, unknown>>(statement, args)).rows,
+      ),
+    );
     await db.transaction((tx) =>
       composerCases(
         async (statement, ...args) =>
