@@ -97,7 +97,7 @@ export default async function Page(props: Params) {
   // Resolve missing profiles, shows, episode numbers and edit guards before committing HTTP 200.
   const path = (await props.params).path || [];
   if (
-    ["u", "anime"].includes(path[0] ?? "") ||
+    ["u", "anime", "mod"].includes(path[0] ?? "") ||
     (path[0] === "c" && ["submit", "p"].includes(path[2] ?? ""))
   )
     return PageContent(props);

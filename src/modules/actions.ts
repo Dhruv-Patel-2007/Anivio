@@ -221,7 +221,12 @@ export async function act(f: FormData) {
       ))
     )
       throw Error();
-    if (age < 1 && /https?:\/\//i.test(body)) throw Error();
+    if (
+      age < 1 &&
+      ["post", "edit", "comment"].includes(op) &&
+      /https?:\/\//i.test(title + " " + body)
+    )
+      throw Error();
     let episodeTitle: string | undefined;
     if (op === "episode") {
       const n = Number(v("n"));
@@ -558,7 +563,8 @@ export async function act(f: FormData) {
           else {
             if (!(await can(target.community_id))) throw Error();
             if (op === "ban") {
-              if (user.role !== "admin") throw Error();
+              if (user.role !== "admin" || target.author_id === uid)
+                throw Error();
               await run(
                 "update users set is_shadowbanned=not is_shadowbanned where id=$1",
                 target.author_id,

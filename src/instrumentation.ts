@@ -18,6 +18,7 @@ export async function register() {
           delete event.request;
           delete event.extra;
           delete event.breadcrumbs;
+          delete event.contexts;
           return event;
         },
       });
