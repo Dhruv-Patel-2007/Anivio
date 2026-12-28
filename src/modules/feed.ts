@@ -1,10 +1,9 @@
 import type { Query, Row } from "@/lib/db";
+import { isUuid } from "./controls";
 
 export const feedPageSize = 30;
 export const feedSorts = ["Hot", "New", "Best"] as const;
 export type FeedSort = (typeof feedSorts)[number];
-
-const uuidPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 
 export function normalizeFeedSort(
   value?: string,
@@ -56,7 +55,7 @@ export async function feedPage(
       : sort === "Best"
         ? "wilson_lower"
         : "hot_rank";
-  const candidate = paginate && uuidPattern.test(after) ? after : "";
+  const candidate = paginate && isUuid(after) ? after : "";
   let cursor = "";
   let staleCursor = false;
   if (candidate) {
