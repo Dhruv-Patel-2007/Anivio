@@ -53,7 +53,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { Document } from "@/components/Document";
-import { enabled } from "@/modules/media";
+import { isEnabled } from "@/modules/media";
 import Upload from "@/components/Upload";
 import Editor from "@/components/LazyEditor";
 export const dynamic = "force-dynamic";
@@ -98,7 +98,7 @@ export default async function Page(props: Params) {
   const path = (await props.params).path || [];
   if (
     ["u", "anime"].includes(path[0] ?? "") ||
-    (path[0] === "c" && path[2] === "submit")
+    (path[0] === "c" && ["submit", "p"].includes(path[2] ?? ""))
   )
     return PageContent(props);
   return (
@@ -355,7 +355,11 @@ async function PageContent({ params, searchParams }: Params) {
               width={m.width}
               height={m.height}
               alt={m.alt_text}
-              src={process.env.R2_PUBLIC_URL + "/" + m.storage_key}
+              src={
+                (process.env.R2_PUBLIC_URL || "").replace(/\/+$/, "") +
+                "/" +
+                m.storage_key
+              }
             />
           ))}
           <div className="line">
@@ -413,14 +417,22 @@ async function PageContent({ params, searchParams }: Params) {
     </form>
   );
   async function thread(id: string) {
-    if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)) notFound();
+    if (!isUuid(id)) notFound();
+    const [raw] = await q(
+      "select c.slug from posts p join communities c on c.id=p.community_id where p.id=$1",
+      id,
+    );
+    if (!raw || (section === "c" && raw.slug !== key)) notFound();
     const [p] = await q("select * from visible_posts where id=$1", id);
-    if (p && section === "c" && p.slug !== key) notFound();
-    const branch = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(
-      s.branch || "",
-    )
-      ? s.branch
-      : null;
+    let branch = isUuid(s.branch || "") ? s.branch : null;
+    if (branch) {
+      const [found] = await q(
+        "select 1 from comments where id=$1 and post_id=$2",
+        branch,
+        id,
+      );
+      if (!found) branch = null;
+    }
     const offset = Math.min(
       100000,
       Math.max(0, Math.trunc(Number(s.start) || 0)),
@@ -822,7 +834,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
               initial={p?.content}
               shows={(await catalog("season/now")).items}
             />
-            {enabled && !p && (
+            {isEnabled() && !p && (
               <>
                 <Upload />
                 <small>
