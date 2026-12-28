@@ -231,8 +231,15 @@ button,
   min-width: 44px;
 }
 button:hover,
-select:hover {
+select:hover,
+button[aria-pressed="true"],
+.active-suggestion {
   border-color: var(--ice);
+}
+button[aria-pressed="true"],
+.active-suggestion {
+  color: var(--ice);
+  background: var(--surface-3);
 }
 .primary,
 .big button {

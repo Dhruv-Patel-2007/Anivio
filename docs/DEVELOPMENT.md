@@ -19,6 +19,12 @@ The same cases run in the disposable database test. Check repeated joins and lea
 
 M4.3 passed strict TypeScript, 39 Vitest tests and ten Chrome journeys with one worker and a four-minute per-test timeout. An additional Chrome run passed the expired-session join rollback check.
 
+### M4.6 composer verification
+
+Hardened `src/modules/document.ts` with `.strict()` node and `attrs` schemas, restricted `marks` to text nodes, required `attrs.level` on headings only, and joined list items with newlines when flattening searchable text. Hardened `src/components/Editor.tsx` to read `@` mentions at the cursor position instead of document end, support `ArrowDown`, `ArrowUp`, `Enter` and `Escape` keyboard selection, handle non-200 `/api/search/anime` responses without crashing, guard `Preview` until Tiptap mounts, resolve `@[MAL_ID]` titles inside `Preview`, expose `role="textbox"`, `aria-multiline="true"`, `aria-label="Post body"`, and transaction-synced `aria-pressed` toolbar states, recover safely from corrupt `sessionStorage` drafts, restore edit drafts across reloads, and provide `"Discard draft"`.
+
+Added strict validation unit tests in `src/test/document.test.ts` and Chrome journeys in `e2e/composer.spec.ts` covering toolbar states, preview resolution, multi-paragraph keyboard tagging with mocked HTTP 429 responses, `c/anime/submit` WCAG 2.2 AA axe checks, corrupt draft recovery, edit draft recovery/discard, and isolation across communities, edits and accounts.
+
 ### M4.5 feed verification
 
 Extracted feed sort normalization, safe excerpt truncation and cursor pagination into `src/modules/feed.ts`. Unsupported `sort` values normalize to the saved preference or `Hot`, feed sort tabs expose `aria-current="page"`, pagination links retain the active `sort` alongside `after`, stale or out-of-scope cursors recover to page one with a status notice instead of an empty dead end, and excerpts avoid splitting `@[MAL_ID]` markers.
