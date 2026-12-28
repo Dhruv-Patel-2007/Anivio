@@ -7,6 +7,16 @@
 
 ## M4 community verification
 
+### M7–M8 safety, moderation and hardening verification
+
+Replaced direct string comparison in `src/app/api/cron/daily/route.ts` with trimmed, length-checked `timingSafeEqual` bearer authorization and added `Cache-Control: no-store` on both `403` and `200` responses. Hardened `src/instrumentation.ts` to also delete `event.contexts` inside `beforeSend` (keeping `defaultIntegrations: false` and message-only `onRequestError` tags). Added `Retry-After: 2`, `Cache-Control: no-store`, and safe empty-string `AUTH_SECRET` fallback in `src/app/api/search/anime/route.ts`, and trimmed trailing slashes on `NEXT_PUBLIC_SITE_URL` in `src/app/sitemap.ts`.
+
+Hardened `src/modules/actions.ts` to apply the `<24h` new-account `https?://` link block across both `title` and `body` on `post`, `edit`, and `comment`, and prevented admins from accidentally shadowbanning themselves (`target.author_id === uid`). Added `"mod"` to the `<Suspense>` bypass in `src/app/[[...path]]/page.tsx` so unauthorized visits to `/mod` and `/mod/log` return real HTTP `404` instead of HTTP `200`.
+
+Added `src/test/safety.test.ts` (6 tests covering timing-safe cron `GET`/`POST`, `health` DB/Redis/paused responses, `search/anime` `429`/`503` contracts, Sentry PII redaction and `onRequestError` tags, sitemap slash normalization, and PGlite checks for `<24h` vs `>=24h` 3-report auto-filter thresholds, duplicate report rejection, and 30-day `audit_log` retention) and `e2e/safety.spec.ts` (real HTTP `404` on `/mod` and `/mod/log` for guests and regular members, cron `403`, health `200`, policy pages, sitemap, and `/notifications`).
+
+Strict TypeScript, all 62 Vitest tests across 16 files, webpack build, bundle budget (`145,204` bytes gzip estimate), and all 6 targeted Chrome E2E journeys (`controls`, `membership`, `safety`, `trust`) passed locally. Live cron invocation, Sentry event arrival, Upstash Redis outage recovery in staging, mobile 4G LCP profiling, manual screen-reader checks, and backup restore remain hosted release gates.
+
 ### M5–M6 discussion and tracking verification
 
 Bypassed `<Suspense>` for `/c/[slug]/p/[id]` and verified raw post ownership and community slug in `thread()` so malformed UUIDs, nonexistent posts, and cross-community post URLs return real HTTP `404` while soft-removed posts inside their own community still display `[Removed]` with their surviving replies. Reused `isUuid()` in `thread()` and validated `?branch=` belongs to the current post, falling back to the full discussion instead of showing an empty thread.

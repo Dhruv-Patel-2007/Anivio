@@ -9,10 +9,15 @@ export async function GET(req: Request) {
       "search:" +
       createHash("sha256")
         .update(
-          (req.headers.get("x-real-ip") || "unknown") + process.env.AUTH_SECRET,
+          (req.headers.get("x-real-ip") || "unknown") +
+            (process.env.AUTH_SECRET || ""),
         )
         .digest("hex");
-    if (!(await allow(key, 30, 60))) return new Response(null, { status: 429 });
+    if (!(await allow(key, 30, 60)))
+      return new Response(null, {
+        status: 429,
+        headers: { "Retry-After": "2", "Cache-Control": "no-store" },
+      });
   }
   const result = await catalog(
     "search/" + encodeURIComponent(query.toLowerCase()),
