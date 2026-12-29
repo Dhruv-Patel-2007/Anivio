@@ -207,6 +207,35 @@ test("composer toolbar, preview, keyboard tagging, throttling safety and accessi
   const editor = page.locator(".tiptap[contenteditable=true]");
   await expect(editor).toBeVisible();
 
+  const tools = page.getByRole("group", { name: "Post formatting" });
+  for (const width of [320, 390, 640, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: width === 640 ? 360 : 800 });
+    expect(
+      await tools.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth &&
+          [...el.querySelectorAll("button")].every((button) => {
+            const rect = button.getBoundingClientRect();
+            return (
+              rect.width >= 44 &&
+              rect.height >= 44 &&
+              rect.left >= 0 &&
+              rect.right <= innerWidth
+            );
+          }),
+      ),
+      "Formatting controls at " + width,
+    ).toBe(true);
+  }
+  await page.setViewportSize({ width: 320, height: 720 });
+  for (const name of ["Heading", "Quote"]) {
+    const button = tools.getByRole("button", { name, exact: true });
+    await button.press("Enter");
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await button.press("Enter");
+    await expect(button).toHaveAttribute("aria-pressed", "false");
+  }
+
   const report = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
     .analyze();

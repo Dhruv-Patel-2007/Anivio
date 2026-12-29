@@ -27,6 +27,7 @@ import Pixel from "@/components/Pixel";
 import Sky from "@/components/Sky";
 import {
   SearchBox,
+  MobileMenu,
   ReplyButton,
   Watch,
   Tag,
@@ -1410,20 +1411,26 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
             <a className="primary" href={profile}>
               {me?.username || "Sign in"}
             </a>
-            <details className="mobile">
+            <MobileMenu>
               <summary aria-label="Menu">
                 <Menu />
               </summary>
               <div className="results">
-                {nav.map(([h, l]) => (
-                  <a href={h} key={h}>
+                {[
+                  ...nav,
+                  ["/season", "Season archive"],
+                  ["/search", "Search"],
+                ].map(([h, l]) => (
+                  <a
+                    href={h}
+                    key={h}
+                    aria-current={url === h ? "page" : undefined}
+                  >
                     {l}
                   </a>
                 ))}
-                <a href="/season">Season archive</a>
-                <a href="/search">Search</a>
               </div>
-            </details>
+            </MobileMenu>
           </div>
         </div>
       </header>

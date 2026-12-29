@@ -7,6 +7,28 @@ import { save, reveal } from "@/modules/actions";
 import type { Show } from "@/modules/metadata";
 import { MAX_INTEGER, positive } from "@/modules/metadata/episodes";
 import type { Row } from "@/lib/db";
+
+export function MobileMenu({ children }: { children: React.ReactNode }) {
+  return (
+    <details
+      className="mobile"
+      onKeyDown={(event) => {
+        const menu = event.currentTarget;
+        if (event.key !== "Escape" || !menu.open) return;
+        event.preventDefault();
+        menu.open = false;
+        menu.querySelector("summary")?.focus();
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget))
+          event.currentTarget.open = false;
+      }}
+    >
+      {children}
+    </details>
+  );
+}
+
 export function ReplyButton() {
   const { pending } = useFormStatus();
   return (
