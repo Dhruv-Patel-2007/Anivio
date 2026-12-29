@@ -7,6 +7,28 @@ import { save, reveal } from "@/modules/actions";
 import type { Show } from "@/modules/metadata";
 import { MAX_INTEGER, positive } from "@/modules/metadata/episodes";
 import type { Row } from "@/lib/db";
+
+export function MobileMenu({ children }: { children: React.ReactNode }) {
+  return (
+    <details
+      className="mobile"
+      onKeyDown={(event) => {
+        const menu = event.currentTarget;
+        if (event.key !== "Escape" || !menu.open) return;
+        event.preventDefault();
+        menu.open = false;
+        menu.querySelector("summary")?.focus();
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget))
+          event.currentTarget.open = false;
+      }}
+    >
+      {children}
+    </details>
+  );
+}
+
 export function ReplyButton() {
   const { pending } = useFormStatus();
   return (
@@ -435,6 +457,34 @@ export function Poster({
     }
   }, [show.image]);
   const size = width ? { width, height: Math.round(width * 1.5) } : undefined;
+  // Paint the first posters' fallback with the server HTML. A failed image
+  // should not have to wait for React hydration to show the title.
+  if (priority && !width) {
+    const missing = !show.image || broken === show.image;
+    return (
+      <span
+        className={"cover priority-art" + (missing ? " missing-art" : "")}
+        role={missing ? "img" : undefined}
+        aria-label={
+          missing ? "Artwork unavailable for " + show.title : undefined
+        }
+      >
+        <span aria-hidden="true">{show.title}</span>
+        {!missing && (
+          <img
+            ref={image}
+            fetchPriority="high"
+            loading="eager"
+            width={300}
+            height={450}
+            src={show.image}
+            alt=""
+            onError={() => set(show.image)}
+          />
+        )}
+      </span>
+    );
+  }
   return broken === show.image || !show.image ? (
     <span
       className="cover missing-art"

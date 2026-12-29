@@ -5,6 +5,7 @@
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",
+    "start:readers": "node scripts/serve-readers.mjs",
     "test": "vitest run",
     "budget": "node scripts/bundle.cjs",
     "check": "tsc --noEmit",

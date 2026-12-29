@@ -172,7 +172,10 @@ a {
   color: inherit;
   text-decoration: none;
 }
-nav .active {
+nav .active,
+.bottom [aria-current="page"],
+.mobile [aria-current="page"] {
+  color: var(--ice);
   box-shadow: inset 0 -2px var(--ice);
 }
 .bottom,
@@ -295,7 +298,8 @@ body {
   line-height: 0;
 }
 .mpt-ptext {
-  fill: var(--frost);
+  color: var(--frost);
+  fill: currentColor;
   filter: drop-shadow(0 3px 12px var(--glass));
   width: 100%;
 }
@@ -430,6 +434,7 @@ article:hover {
   background: var(--surface-2);
   border-radius: 10px;
 }
+.priority-art,
 .missing-art {
   display: grid;
   place-items: center;
@@ -437,6 +442,16 @@ article:hover {
   text-align: center;
   color: var(--interactive);
   background: var(--surface-2);
+}
+.priority-art {
+  position: relative;
+}
+.priority-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 #episodes {
   clear: both;
@@ -693,13 +708,12 @@ p {
   margin: 0;
 }
 .composer .compose-tools {
-  flex-wrap: nowrap;
-  overflow-x: auto;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 4px;
 }
 .compose-tools button {
-  white-space: nowrap;
+  padding-inline: 12px;
 }
 .anime-token,
 .composer .suggestions [aria-current="true"] {
@@ -735,6 +749,18 @@ textarea {
 }
 input[type="checkbox"] {
   vertical-align: middle;
+}
+label:has(> input[type="checkbox"]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+}
+dialog > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 dialog {
   margin: auto;
@@ -811,6 +837,9 @@ footer {
     flex-direction: column;
     font-size: 10px;
     gap: 4px;
+  }
+  .bottom a:focus-visible {
+    outline-offset: -2px;
   }
   .right .search,
   .right > a:first-of-type {

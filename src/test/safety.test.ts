@@ -4,6 +4,7 @@ import { ltree } from "@electric-sql/pglite/contrib/ltree";
 import { citext } from "@electric-sql/pglite/contrib/citext";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { migrations, seed } from "../../scripts/seed.mjs";
+import { sweep } from "@/modules/attachments";
 
 const {
   mockQ,
@@ -144,6 +145,78 @@ describe("M7-M8 safety, telemetry, and cron hardening", () => {
     expect(mockCatalog).toHaveBeenCalledWith("season/now");
     expect(mockQ).toHaveBeenCalledTimes(4);
   });
+
+  it("runs daily maintenance twice without removing active data or repeating object deletion", async () => {
+    const db = new PGlite({ extensions: { ltree, citext, pg_trgm } });
+    const remove = vi.fn(async (_key: string) => {});
+    const expiredKey = "staging/" + crypto.randomUUID();
+    try {
+      for (const [, sql] of migrations()) await db.exec(sql);
+      await db.exec(`
+        insert into users(username) values ('cron_test');
+        insert into sessions("sessionToken","userId",expires)
+          select token,id,now()+ttl from users cross join
+            (values ('expired',interval '-1 hour'),('active',interval '1 hour')) t(token,ttl)
+          where username='cron_test';
+        insert into audit_log(actor_id,action,metadata,ip_hash,created_at)
+          select id,'remove','{}','retained',now()-age_days*interval '1 day'
+          from users cross join (values (31),(29)) t(age_days) where username='cron_test';
+        insert into provider_snapshots(cache_key,provider,payload,fetched_at) values
+          ('search/stale','test','{}',now()-interval '25 hours'),
+          ('search/fresh','test','{}',now()-interval '23 hours'),
+          ('anime/1','test','{}',now()-interval '2 days');
+      `);
+      await db.query(
+        `insert into uploads(owner_id,storage_key,created_at)
+         select id,key,now()-hours*interval '1 hour' from users cross join
+           (values ($1::text,25),('staging/active',23)) t(key,hours) where username='cron_test'`,
+        [expiredKey],
+      );
+      mockQ.mockImplementation(
+        async (sql: string, ...args: unknown[]) =>
+          (await db.query(sql, args)).rows,
+      );
+      mockCleanup.mockImplementation(() => sweep(mockQ, remove));
+      for (const [method, handler] of [
+        ["GET", cronGet],
+        ["POST", cronPost],
+      ] as const) {
+        const response = await handler(
+          new Request("http://localhost/api/cron/daily", {
+            method,
+            headers: { authorization: "Bearer " + process.env.CRON_SECRET },
+          }),
+        );
+        expect(response.status).toBe(200);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(await response.json()).toEqual({ ok: true });
+        expect(
+          (await db.query('select "sessionToken" from sessions')).rows,
+        ).toEqual([{ sessionToken: "active" }]);
+        expect(
+          (await db.query("select ip_hash from audit_log order by created_at"))
+            .rows,
+        ).toEqual([{ ip_hash: null }, { ip_hash: "retained" }]);
+        expect(
+          (
+            await db.query(
+              "select cache_key from provider_snapshots order by cache_key",
+            )
+          ).rows,
+        ).toEqual([{ cache_key: "anime/1" }, { cache_key: "search/fresh" }]);
+        expect(
+          (await db.query("select storage_key from uploads")).rows,
+        ).toEqual([{ storage_key: "staging/active" }]);
+        expect((await db.query("select id from jobs")).rows).toEqual([]);
+        expect(remove).toHaveBeenCalledExactlyOnceWith(expiredKey);
+      }
+      expect(mockCatalog.mock.calls).toEqual([["season/now"], ["season/now"]]);
+    } finally {
+      mockQ.mockReset();
+      mockCleanup.mockReset();
+      await db.close();
+    }
+  }, 60000);
 
   it("reports health accurately across database and Redis failures", async () => {
     const okUnconfigured = await healthGet();

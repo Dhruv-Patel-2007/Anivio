@@ -3,7 +3,73 @@
 > **Single Source of Truth (SSOT) for Milestones, Task Checklists, Git Workflow & Release History**  
 > Status: Implementation in progress · 16 December 2026
 
+## M8 reader hardening
+
+The local benchmark uses an optimized disposable Next.js copy with synthetic PGlite records. The standard release build keeps its environment checks. No hosted database, OAuth provider, external artwork, Sentry project or paid service is needed to collect the local samples.
+
+The optional [reader server](../scripts/reader-server.mjs) shares one unfinished HTML render between overlapping anonymous requests to the same public path. After completion it discards the result. Cookie-bearing requests, credentials, non-GET methods, query strings, prefetches and React Server Component requests bypass sharing. Tests cover independent paths, fresh subsequent requests, session isolation and Set-Cookie fallback. See [operational limits](OPERATIONS.md#anonymous-reader-server).
+
+**Workload.** After a warm-up, 200 Node clients alternated Feed and the 1,000-comment wide discussion for 30 seconds. Each read consumed the body and checked the expected heading. The load generator ran separately from the server on the same machine. Results are measured HTTP time to first byte and include queueing. They do not establish server-only processing time or hosted k6 capacity.
+
+| Local server | Completed reads | Feed p95 | Thread p95 | Errors |
+| --- | ---: | ---: | ---: | ---: |
+| Standard Next.js | 1,374 | 6,758 ms | 6,213 ms | 0 |
+| Optional Node reader server | 41,084 | 211 ms | 204 ms | 0 |
+| Optional Node reader server after connection tuning | 50,014 | 172 ms | 162 ms | 0 |
+
+Both separate-process runs of the optional server met the 400 ms local thread target. Sharing an event loop between the load driver and renderer produced more variable timings. One earlier run recorded 72 connection resets. The listener now keeps idle sockets alive for 60 seconds. The final same-process diagnostic completed 20,400 requests with zero errors, Feed p95 422 ms and thread p95 399 ms. This leaves very little headroom. Vercel and the default Next.js command do not run this listener.
+
+**Discover.** The initial document now contains the hero and priority poster fallbacks. The nested discussion boundary can continue streaming. A single rounded SVG path replaces individual pixel rectangles. The CSS hero remains on mobile and reduced-motion displays. On a 390 × 844 Chrome viewport with DPR 2, 4× CPU throttling, 100 ms latency, 9 Mbps download and blocked external artwork, three fresh contexts measured LCP of 2,248, 1,688 and 1,616 ms. Maximum CLS was 0.0024. A separate Feed sample was 2,736 ms. Repeat with real artwork and on physical devices before release.
+
+**Regression evidence.** 74 Vitest tests and 25 Chrome journeys passed, including Discover with JavaScript disabled and remote artwork blocked. Chrome used a local 240-second per-test allowance. Strict TypeScript and the release build passed. The shared route estimate was 145,524 gzip bytes.
+
+## M8 thread performance and recovery
+
+**Release status remains open.** A local simulation with 200 readers had zero errors after optimization, but thread p95 exceeded 400 ms. A hosted k6 run and a server processing trace are still required.
+
+The benchmark used a disposable optimized Next.js copy bound to loopback with PGlite fixtures and no hosted services. One post had 1,000 roots. A second had one root and 999 direct replies. Each warm result below uses 20 signed-out requests per shape after a warm-up. Times measure HTTP time to first byte, including queueing. Sizes are uncompressed response bytes. The first cold request on the final run took 2.74 seconds including local database initialization.
+
+| Shape | Initial p95 | Final p95 | Final p95, four readers | Response bytes before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Flat | 64 ms | 38 ms | 104 ms | 286,694 → 46,326 |
+| Wide | 477 ms | 31 ms | 93 ms | 5,283,960 → 47,148 |
+
+The initial wide response rendered all 1,000 comments. The [shared query](../src/modules/thread.ts) now returns the root and 50 replies. Chrome followed the continuation to 50 distinct replies. The [database tests](../src/test/discussion.test.ts) walk all 999 replies with tied timestamps, retain spoiler protection and check depth-eight navigation. An intermediate query plan materialized 2,000 visible rows repeatedly. Looking up visible rows by ID reduced the sampled wide query from 54.7 to 2.6 ms.
+
+**Load simulation.** With k6 unavailable locally, a Node client ran 200 concurrent loops for 30 seconds, alternating Feed and the wide thread and allowing outstanding loops to finish. Early runs had connection resets. The final run completed 1,043 responses per route with zero failures. Feed p95 was 5,404 ms and thread p95 was 3,805 ms. The client and server shared a machine and the database ran in process. Profile queueing, rendering and PostgreSQL separately before making capacity claims. Keep the [load thresholds](../scripts/load.js) unchanged.
+
+**Mobile sample.** Chrome at 390 × 844, device scale 2, 4× CPU throttling, 100 ms latency and 9 Mbps download measured 876 ms thread LCP. Discover measured 2,724 and 3,612 ms and Feed 2,716 and 1,564 ms. CLS stayed below 0.001 and no horizontal overflow appeared. External requests were blocked. The missing-artwork placeholder was the largest Discover paint on the repeat run. Verify with representative artwork on isolated staging before signing off the 2.5-second target.
+
+**Local recovery drill.** The [snapshot test](../src/test/recovery.test.ts) restored a fresh PGlite database from synthetic data after changing and closing the source. The nested reply, spoiler masking, watchlist ownership and 30-post count after reseeding survived. Encrypted PostgreSQL restore, hosted scheduling and object storage recovery remain separate checks.
+
+**Regression checks.** All 71 Vitest tests and 24 Chrome journeys passed. The browser run used a 240-second allowance per test in a credential-free copy. Strict TypeScript, formatting, syntax checks and the unmodified release build passed with a 145,424-byte shared route gzip estimate.
+
+## M8 accessibility and responsive layout
+
+Chrome reproduced a compact menu that stayed open after Escape. Escape now closes it and returns focus to the trigger. Tab out closes the disclosure without moving focus back. The current page is marked in the menu and highlighted in the bottom navigation. The composer wraps formatting buttons, exposes Heading and Quote toggle state and keeps the spoiler label easy to activate.
+
+- [Keyboard checks](../e2e/accessibility.spec.ts) exercise the compact menu at 320, 640 and 768 CSS pixels, including 640 × 360 landscape. Existing checks cover skip navigation and search suggestions with reduced motion.
+- [Composer checks](../e2e/composer.spec.ts) verify 44 × 44 CSS pixel minimum buttons and no horizontal toolbar scrolling at 320, 390, 640, 768, 1024 and 1440 pixels. Heading and Quote toggle with Enter.
+- At 200% site zoom in an isolated Chrome profile, a 1280-pixel window gave a 631 CSS pixel viewport. Discover, Feed, Communities, sign-in, a populated show, Episode 2 and the loaded composer had no horizontal document overflow or horizontally clipped controls in the sample. The editor showed seven buttons and visible keyboard focus.
+- Release checks still need a screen reader and real touch hardware. Check page announcements, focus after closing dialogs, spoiler reveal, suggestion announcements and editor controls. Automated checks cannot confirm the spoken experience.
+
+All 24 Chrome journeys passed with a local 240-second per-test allowance. The repository timeout is unchanged. All 69 Vitest tests, strict TypeScript, formatting and the optimized build passed. The shared route gzip estimate was 145,423 bytes. Tests used isolated local data and no hosted credentials.
+
+## Development monitoring verification
+
+The local health endpoint returned HTTP 200 with Neon dev-m4 and Redis responding. The six safety tests passed, including mocked redaction. One synthetic server error passed through the request hook and a test transport that forwarded only selected fields. Sentry accepted it with HTTP 200. The operator confirmed **ANIVIO-DEV-1** in the development dashboard with one event and zero associated users. This verifies development delivery. Staging, production and a full live payload audit remain outside this check.
+
+Local unauthenticated GET and POST requests to `/api/cron/daily` both returned 403 with no-store. See the [isolated daily maintenance test](#isolated-daily-maintenance).
+
+## Isolated daily maintenance
+
+The [safety suite](../src/test/safety.test.ts) applied all three migrations to a fresh in-memory PGlite database. Authorized GET followed by POST returned HTTP 200 and no-store each time. Both passes preserved the active session, recent upload, recent search snapshot, older anime snapshot and recent audit hash. The expired session, 25-hour upload and stale search result disappeared. The 31-day audit row remained with its IP hash cleared.
+
+The real queue sweep removed one simulated object across both passes and left no queued jobs. Both calls requested the seasonal catalog from a stub. No live storage, provider, scheduler or Neon connection was required. All 69 Vitest tests across 16 files, strict TypeScript, formatting and the optimized build passed. The shared route estimate was 145,352 gzip bytes. Chrome passed 22 of 23 journeys on the first run. The post-locking permissions test timed out at 120 seconds and passed alone with a 240-second allowance. The repository timeout is unchanged.
+
 ## M4 branch integration
+
+[PR #5](https://github.com/Dhruv-Patel-2007/Anivio/pull/5) merged into main at `e5479e0` after CI passed, including PostgreSQL concurrency.
 
 The local branch `feat/m4-integration` joins main at `4943a9e` and all nine feature commits through `a6a9864`. Both original branches retain their history. The sections below describe earlier milestone runs.
 
@@ -178,7 +244,7 @@ The roadmap below tracks release gates, not completed milestones. Allow 22–26 
 | M5 | Comment tree, votes and ranking | Load and conversation order tests on hosted PostgreSQL |
 | M6 | Tracking, desktop previews and episode discussions | Remote tag and progress edge cases |
 | M7 | Reporting, filtering and moderator actions | Authorization and abuse tests |
-| M8 | Search, reply and mention inbox, cron, Sentry hook, axe and health checks | Verify live scheduling, telemetry, manual accessibility and failure recovery |
+| M8 | Search, reply and mention inbox, cron, Sentry hook, axe and health checks | Verify hosted scheduling and staging telemetry, manual accessibility and failure recovery |
 | M9 | Seed script for eight communities and thirty prompts | Infrastructure, recovery, beta and launch |
 
 This document is the operational guide for executing development on the Anivio Anime Community Platform. It defines the 10 sequential implementation milestones, the engineering handbook, naming standards, and the release changelog.

@@ -3,6 +3,16 @@
 > **Single Source of Truth (SSOT) for Application Hardening, QA Test Suite, Deployment & CI/CD**  
 > Status: Implementation in progress · 16 December 2026
 
+## Development monitoring
+
+Use a dedicated development Sentry project. Set `SENTRY_DSN` and `SENTRY_ENVIRONMENT=development` in the ignored local environment file and restart the development server. Keep hosted projects separate. No Sentry management token is needed to send errors.
+
+For a smoke test, send one synthetic request error through the server hook with a route template and a synthetic digest. Check the development project for **Unhandled Anivio request error** and match the digest. A successful HTTP response alone only confirms ingestion. The hook drops user, request, extra, breadcrumbs and contexts. Never attach raw errors or real request data to a test.
+
+Run `pnpm test src/test/safety.test.ts` to repeat the [isolated database check](DEVELOPMENT.md#isolated-daily-maintenance). It supplies its own test credentials and closes the database on completion. No hosted credentials are needed.
+
+For daily maintenance, check unauthenticated GET and POST on localhost first. Both must return 403 with `Cache-Control: no-store`. Run authorized cleanup only in a disposable test environment with synthetic records, a temporary secret and simulated external services. Compare expired and active records before and after two runs. Keep hosted scheduling separate.
+
 ## Ice implementation notes
 
 ### M4.7 private development bucket
@@ -106,6 +116,20 @@ Use a dedicated release operator account. After OAuth onboarding, verify its use
 
 ---
 
+## Anonymous reader server
+
+For an isolated Node deployment, run `pnpm build` and `pnpm start:readers` with the usual validated server configuration. It binds to 127.0.0.1 and uses PORT or 3000. Keep this listener behind a trusted local reverse proxy if evaluating it outside a workstation. The normal `pnpm start` and Vercel paths remain unchanged.
+
+Only bare /feed and /c/{slug}/p/{uuid} GET requests can share an in-flight render. A clean loopback request supplies no browser credentials. At most 32 distinct paths can be pending. Responses over 1 MiB, non-HTML, encoded responses, redirects, cookie-setting responses and errors fall back to a normal request. No completed HTML is kept. Validate cookie bypass and current moderation visibility after any routing change.
+
+Compare results using [the reader audit](DEVELOPMENT.md#m8-reader-hardening). Run real load tests only against disposable targets with sufficient quota. Avoid shared free-tier and production services.
+
+## Local performance and recovery checks
+
+Run `pnpm test src/test/discussion.test.ts src/test/recovery.test.ts` using the built-in disposable PGlite fixtures. No database URL or credentials are needed. See the [local measurements](DEVELOPMENT.md#m8-thread-performance-and-recovery) for limits and workload details. The snapshot test never reads a hosted database or writes a backup file.
+
+For staging only, verify the target is disposable, seeded and within the service budget before starting [k6](../scripts/load.js). The script rejects redirects, non-200 responses and missing page headings. Keep the 200-reader p95 gate open until both the HTTP results and server traces pass. Never run the workload against production or a shared free-tier database.
+
 ## 2. Quality Assurance & Testing Plan
 
 The current Vitest suite checks migrations and repeatable seeding on PGlite, Wilson ordering, duplicate votes, depth constraints and restricted editor input. Playwright covers onboarding, saving, posting, anime previews, replies, independent reports, moderation and episode reuse. The broader suite below is a release target.
@@ -198,7 +222,8 @@ All configuration values are environment-driven and strictly validated at boot t
 | `R2_PUBLIC_URL` | Public CDN delivery origin (`https://media.anivio.app`) | No | Local, Vercel Preview, Production |
 | `TENRAI_BASE_URL` | Primary Tenrai API endpoint URL | No | Local, Vercel Preview, Production |
 | `CRON_SECRET` | Shared secret authorizing `/api/cron/daily` | **YES** | Vercel Environment Settings |
-| `SENTRY_DSN` | Sentry project DSN for server errors | No | Local, Vercel Preview, Production |
+| `SENTRY_DSN` | Environment-specific project for server errors | No | Local, Vercel Preview, Production |
+| `SENTRY_ENVIRONMENT` | SDK event label, set to `development` locally | No | Per environment |
 | `NEXT_PUBLIC_SITE_URL`| Canonical site origin (`https://anivio.app`) | No | Local, Vercel Preview, Production |
 
 ---

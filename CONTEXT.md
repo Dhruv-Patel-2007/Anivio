@@ -10,7 +10,7 @@ Anivio helps people discover seasonal anime, track what they watch and find reco
 
 ## Project progress at a glance
 
-The local integration branch combines Dhruv’s main at `4943a9e` with Rohit’s nine commits ending at `a6a9864`. The merge includes the later discussion, moderation and launch changes already on main. M4 uses a separate development project. The [M4 verification record](docs/DEVELOPMENT.md#m4-community-verification) covers database setup, community roles, membership isolation, directory browsing, ranked discussion feeds and composer isolation. M4.7 passed isolated database and local media checks. Live Cloudflare uploads are pending.
+PR #5 merged at `e5479e0` and combines Dhruv’s main at `4943a9e` with Rohit’s nine commits ending at `a6a9864`. The merge includes the later discussion, moderation and launch changes already on main. M4 uses a separate development project. The [M4 verification record](docs/DEVELOPMENT.md#m4-community-verification) covers database setup, community roles, membership isolation, directory browsing, ranked discussion feeds and composer isolation. M4.7 passed isolated database and local media checks. Live Cloudflare uploads are pending.
 
 The [M3.7 verification record](docs/DEVELOPMENT.md#m37-outage-and-recovery-verification) covers simulated Tenrai and Redis failures. The [M3.8 audit](docs/DEVELOPMENT.md#m38-performance-accessibility-and-layout) covers poster loading, keyboard navigation, responsive layouts and remaining release checks.
 
@@ -51,9 +51,9 @@ Work through these checks in milestone order. Record the date, environment and r
 - [x] **M4.6 local** — Tested preview, keyboard anime tagging, transactional publishing and draft recovery across two accounts.
 - [x] **M4.7 offline** — Tested signing, WebP conversion, ownership, expiry, retry and cleanup with simulated storage.
 - [x] **M4.8 local** — Retained shared edit permissions, HTTP 404 handling, lock and pin controls and spoiler protections.
-- [ ] **M4.9 review** — Review the integration branch and run hosted CI before merging into main. Live R2 upload and cleanup verification remain deferred.
-- [ ] **M5–M6** — Exercise a 1,000-comment conversation under load, concurrent votes and episode creation. Test saving a tagged anime on mobile and tracking a show with an unknown episode count.
-- [ ] **M7–M8** — Verify moderator boundaries, new-account limits, Redis failure behavior, notifications, cron execution and Sentry delivery. Complete accessibility, performance and policy reviews.
+- [x] **M4.9** — PR #5 merged after CI passed, including PostgreSQL concurrency.
+- [ ] **M5–M6** — Validate the [reader improvements](docs/DEVELOPMENT.md#m8-reader-hardening) on the intended hosting path and verify concurrent votes and episode creation. Test saving a tagged anime on mobile and tracking a show with an unknown episode count.
+- [ ] **M7–M8** — Verify moderator boundaries, new-account limits, Redis failure behavior, notifications, hosted scheduling and staging Sentry delivery. Complete accessibility, performance and policy reviews.
 - [ ] **M9** — Verify deployment rollback and restore an encrypted backup into an isolated database. Confirm the production domain, review starter content and complete the planned 50-person beta before wider release.
 
 **Next team session** — Have one teammate run the [demo](#3-five-minute-team-demo) from a clean checkout, another check provider coverage and permissions, and the third reproduce the build and responsive layout checks. Record results here and use the [team workstreams](#12-working-as-a-team-of-three) to assign follow-up fixes.
@@ -273,8 +273,8 @@ Share variable **names only**. Never commit or send `.env.local`, OAuth JSON fil
 | Tenrai | `TENRAI_BASE_URL`, `LIVE_METADATA` | Optional base override. Preview can opt in with `LIVE_METADATA=true`. Persistent mode attempts live fetches on cache misses. |
 | Upstash | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Cache and limits implemented. Hosted behavior pending. |
 | Cloudflare R2 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` | Requires Redis. Leave the public URL blank in development for private image delivery. Hosted media needs a separate origin. Live upload and cleanup pending. |
-| Scheduled work | `CRON_SECRET` | [Vercel schedule](vercel.json) defines daily execution at 03:15 UTC. Hosted execution pending. |
-| Sentry | `SENTRY_DSN` | Server hook removes user, request, extra and breadcrumb fields. Delivery and redaction checks pending. |
+| Scheduled work | `CRON_SECRET` | [Isolated cleanup passed](docs/DEVELOPMENT.md#isolated-daily-maintenance). [Vercel schedule](vercel.json) defines daily execution at 03:15 UTC. Hosted execution pending. |
+| Sentry | `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | [Development delivery confirmed](docs/DEVELOPMENT.md#development-monitoring-verification). Staging remains pending. |
 
 [Hosted validation](scripts/environment.mjs) requires both providers, Redis, storage, monitoring and distinct auth and cron secrets of at least 32 characters. A partially configured development environment can run while `pnpm preflight` fails. Production startup validates settings separately from the build.
 
@@ -301,6 +301,7 @@ Share variable **names only**. Never commit or send `.env.local`, OAuth JSON fil
 
 ### Evidence still needed
 
+- See the [M8 accessibility audit](docs/DEVELOPMENT.md#m8-accessibility-and-responsive-layout) for Chrome results and outstanding device checks.
 - Test the browser at 320, 390, 768, 1024 and 1440 px, 200% zoom, keyboard-only navigation, reduced motion and a screen reader. Check missing images, long titles, empty results and errors.
 - Measure mobile LCP below 2.5 s, CLS below 0.1, 44 px interactive targets and normal text contrast of at least 4.5:1. Check compressed first-load JavaScript below 180 KB for discovery and feed and below 200 KB for show pages.
 - Seed a 1,000-comment thread in an isolated environment. Check conversation order and depth rejection. Measure server time separately from k6 HTTP waiting time. The local row-count test cannot establish the hosted p95.
@@ -329,7 +330,7 @@ Preserve the M0–M9 order for release decisions. Each row separates existing wo
 | M1 · Foundation | Next.js, Ice shell, grid, SQL migrations and CI definition | Verify clean builds, responsive screens and preview deployment. |
 | M2 · Identity | Local Google and Discord sessions, profile settings, private lists and deletion verified | Validate both callbacks and external provider revocation in staging. |
 | M3 · Discovery | Seasons, global ranks, filters, snapshots, episode pages, watchlist progress, outage recovery and local accessibility and layout audit | Verify mobile 4G performance and manual accessibility before release. |
-| M4 · Publishing | Community creation, roles, directory, discussion feeds, composer and drafts verified locally. | Review the integration branch. Verify live uploads and cleanup after R2 is enabled. |
+| M4 · Publishing | Community creation, roles, directory, discussion feeds, composer and drafts verified locally. | Verify live uploads and cleanup after R2 is enabled. |
 | M5 · Discussion | Thread paths, voting, ranking, spoiler reveal and branch navigation | Verify order, concurrent writes and hosted latency under load. |
 | M6 · Tracking | Private lists, previews, tagged posts and episode reuse | Test mobile preview accessibility, remote titles, unknown episode totals and concurrent thread creation. |
 | M7 · Safety | Reports, filtering, scoped review, administrator actions and audit protections | Test cross-community denial, abuse paths, Redis limits and all visibility surfaces. |

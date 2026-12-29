@@ -105,6 +105,11 @@ void main(){
 export default function Sky() {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
+    // Keep the CSS backdrop on small screens and reduced-motion devices.
+    if (
+      matchMedia("(max-width: 767px), (prefers-reduced-motion: reduce)").matches
+    )
+      return;
     const c = canvas.current!,
       g = c.getContext("webgl", { antialias: false });
     if (!g) return;

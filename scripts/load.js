@@ -4,6 +4,7 @@ export const options = {
   vus: 200,
   duration: "30s",
   thresholds: {
+    checks: ["rate==1"],
     http_req_failed: ["rate==0"],
     "http_req_waiting{page:thread}": ["p(95)<400"],
   },
@@ -15,7 +16,16 @@ export default function () {
     ["feed", "/feed"],
     ["thread", __ENV.THREAD_PATH],
   ]) {
-    const res = http.get(__ENV.BASE_URL + path, { tags: { page } });
-    check(res, { loaded: (r) => r.status === 200 });
+    const res = http.get(__ENV.BASE_URL + path, {
+      tags: { page },
+      redirects: 0,
+    });
+    check(res, {
+      loaded: (r) => r.status === 200,
+      "expected page": (r) =>
+        r.body?.includes(
+          page === "thread" ? "<h2>Conversation</h2>" : "<h1>Discussions</h1>",
+        ),
+    });
   }
 }

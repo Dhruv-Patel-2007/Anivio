@@ -49,6 +49,20 @@ test("create community, tag anime, comment and open preview", async ({
   await page.locator("li textarea").fill(text);
   await page.locator("li").getByRole("button", { name: "Reply" }).click();
   await expect(page.getByText(text, { exact: true })).toHaveCount(2);
+  const guest = await page.context().browser()!.newPage();
+  try {
+    await guest.goto(page.url());
+    await expect(guest.getByText(text, { exact: true })).toHaveCount(2);
+    await expect(guest.locator("main form")).toHaveCount(0);
+    await expect(
+      guest.getByRole("link", { name: "Sign in to reply, vote or report" }),
+    ).toHaveAttribute(
+      "href",
+      "/auth/signin?back=" + encodeURIComponent(new URL(page.url()).pathname),
+    );
+  } finally {
+    await guest.close();
+  }
   await page.locator(".tag").click();
   await expect(page.getByRole("dialog")).toBeVisible();
 });

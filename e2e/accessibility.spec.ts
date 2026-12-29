@@ -1,5 +1,36 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+
+test("compact navigation returns keyboard focus and closes on exit", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("article .save").first()).toBeEnabled();
+  const menu = page.locator("header details");
+  const trigger = menu.locator("summary");
+  for (const [width, height] of [
+    [320, 568],
+    [640, 360],
+    [768, 720],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await trigger.press("Enter");
+    await page.keyboard.press("Tab");
+    const current = menu.locator('[aria-current="page"]');
+    await expect(current).toBeFocused();
+    await expect(current).toHaveAccessibleName("Discover");
+    await expect(current).toHaveCSS("outline-style", "solid");
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await expect(menu).not.toHaveAttribute("open");
+    await trigger.press("Space");
+    await menu.getByRole("link", { name: "Search", exact: true }).press("Tab");
+    await expect(menu).not.toHaveAttribute("open");
+    await expect(page.getByRole("combobox", { name: "Search" })).toBeFocused();
+  }
+});
+
 test("catalogue and discussions meet automated WCAG AA checks", async ({
   page,
 }) => {

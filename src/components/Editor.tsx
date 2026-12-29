@@ -208,6 +208,8 @@ export default function Editor({
     selector: ({ editor }) => ({
       bold: editor?.isActive("bold") ?? false,
       italic: editor?.isActive("italic") ?? false,
+      heading: editor?.isActive("heading", { level: 2 }) ?? false,
+      quote: editor?.isActive("blockquote") ?? false,
       list: editor?.isActive("bulletList") ?? false,
     }),
   });
@@ -359,6 +361,7 @@ export default function Editor({
             <button
               type="button"
               disabled={busy}
+              aria-pressed={toolbar?.heading ?? false}
               onClick={() =>
                 editor.chain().focus().toggleHeading({ level: 2 }).run()
               }
@@ -376,6 +379,7 @@ export default function Editor({
             <button
               type="button"
               disabled={busy}
+              aria-pressed={toolbar?.quote ?? false}
               onClick={() => editor.chain().focus().toggleBlockquote().run()}
             >
               Quote

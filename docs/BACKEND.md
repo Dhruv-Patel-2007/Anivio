@@ -3,6 +3,12 @@
 > **Single Source of Truth (SSOT) for Relational Persistence, DDL Schemas, Server Actions & External Adapters**  
 > Status: Implementation in progress · 16 December 2026
 
+## Thread read limits
+
+[Thread SQL](../src/modules/thread.ts) reads at most 50 siblings at the requested branch and 50 rows in each of two more levels, for a maximum of 150 rows. A 51st root signals another page. Per-parent replies are ordered by creation time and UUID. A continuation uses the parent ID and the count of its already displayed children as the next offset. Hidden rows still occupy a position so sibling order and descendants survive removal. The visibility view supplies only authorized fields and the query withholds spoiler text.
+
+Signed-out readers see scores and a sign-in link on a visible discussion. Voting, reporting and reply forms render for authenticated readers with the existing author and lock rules. All mutation permissions remain server enforced.
+
 ## Ice implementation notes
 
 M4.7 binds Content-Type and Content-Length on three-minute PUT URLs. Recheck the actual byte count, MIME type and decoded format. Accept static JPEG, PNG or WebP up to 5 MiB and 25 million input pixels. Rotate, fit within 1920 × 1920 without enlargement and convert to WebP. Queue a fallback cleanup job before writing the derivative. During publication consume each unexpired upload once, verify the owner and non-spoiler destination, cancel the unclaimed fallback and enqueue removal of the original. Build job payloads with PostgreSQL JSON functions. Retry failures after an hour and reclaim locks older than 15 minutes. Skip deletion of referenced derivatives.

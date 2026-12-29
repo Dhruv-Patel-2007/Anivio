@@ -52,3 +52,27 @@ test("browse, sign in and save", async ({ page }) => {
   await page.locator("header a[aria-label=Watchlist]").click();
   await expect(page.getByText(/planned ·/)).toBeVisible();
 });
+
+test("mobile Discover paints priority titles without hydration or remote artwork", async ({
+  browser,
+}) => {
+  const page = await browser.newPage({
+    javaScriptEnabled: false,
+    viewport: { width: 390, height: 844 },
+  });
+  try {
+    await page.route("https://**/*", (route) => route.abort());
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    const covers = page.locator("article .priority-art");
+    await expect(covers).toHaveCount(2);
+    for (const cover of await covers.all()) {
+      const title = cover.locator("span");
+      await expect(title).toBeVisible();
+      await expect(title).toHaveText(/\S/);
+      const box = await cover.boundingBox();
+      expect(box!.height / box!.width).toBeCloseTo(1.5, 1);
+    }
+  } finally {
+    await page.close();
+  }
+});

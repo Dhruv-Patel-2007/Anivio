@@ -128,23 +128,17 @@ function PixelText({
         } as React.CSSProperties
       }
     >
-      {lay.glyphs.map((g, gi) => (
-        <g key={gi} className="mpt-glyph">
-          {g.cells.map(([x, y], i) => (
-            <rect
-              key={i}
-              className="mpt-px"
-              x={x + 0.06}
-              y={y + 0.06}
-              width={0.88}
-              height={0.88}
-              rx={0.16}
-              data-x={x + 0.06}
-              data-y={y + 0.06}
-            />
-          ))}
-        </g>
-      ))}
+      {/* One path, with the same rounded corners and 0.88-unit pixels. */}
+      <path
+        stroke="currentColor"
+        strokeWidth=".32"
+        strokeLinejoin="round"
+        d={lay.glyphs
+          .flatMap((g) =>
+            g.cells.map(([x, y]) => `M${x}.22 ${y}.22h.56v.56h-.56Z`),
+          )
+          .join("")}
+      />
     </svg>
   );
 }

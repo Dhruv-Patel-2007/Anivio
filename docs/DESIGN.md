@@ -27,7 +27,9 @@ The first keyboard stop skips the sticky header. Search keeps focus in the input
 
 Reserve 2:3 poster space. Give the first two catalogue images and the detail poster high priority. Other artwork loads lazily. The Ice sky stops drawing offscreen and in hidden tabs. Reduced motion uses a still frame.
 
-Run the Playwright accessibility suite on Discover, Feed, Communities, local sign-in, Season and Top. Also review 200% zoom, touch ergonomics, reduced motion and screen-reader behavior manually before public release.
+The compact menu uses native disclosure semantics. Mark the current link with `aria-current="page"`. Escape returns focus to the trigger, while Tab leaving the menu dismisses it without trapping focus. Keep the bottom navigation focus ring inside the viewport. Allow formatting controls to wrap with 44 × 44 CSS pixel targets and expose toggle state through `aria-pressed`.
+
+See the [M8 Chrome audit](DEVELOPMENT.md#m8-accessibility-and-responsive-layout) for automated coverage and 200% zoom checks. Verify touch and screen-reader behavior on real devices before release.
 
 ## 1. Design Direction & Philosophy
 
