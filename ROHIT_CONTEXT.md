@@ -1,10 +1,10 @@
 # Anivio team handover · Rohit · M4 integration
 
-**Current branch — `feat/m4-integration`.** This local merge keeps both parents, Dhruv’s `4943a9e` and Rohit’s `a6a9864`. The original feature branch remains available. No remote branch has been changed by this merge. Review [the integration record](docs/DEVELOPMENT.md#m4-branch-integration) before opening a PR.
+**Merged into main** — [PR #5](https://github.com/Dhruv-Patel-2007/Anivio/pull/5) landed at `e5479e0`. See the [integration record](docs/DEVELOPMENT.md#m4-branch-integration).
 
 Anivio connects seasonal anime discovery, private watchlists and community discussions. The demo should let someone find a show in a post, save it without leaving the conversation and resume tracking it later.
 
-**Integration checks** — TypeScript, formatting, 68 Vitest tests and 23 Chrome journeys passed with no hosted credentials. Live R2, a disposable PostgreSQL concurrency check and hosted CI remain separate.
+**Integration checks** — TypeScript, formatting, 68 Vitest tests and 23 Chrome journeys passed with no hosted credentials. CI passed, including PostgreSQL concurrency. Live R2 remains deferred.
 
 ## What I implemented and verified
 
@@ -59,9 +59,9 @@ pnpm exec playwright test --workers=1 --timeout=240000
 | Stage | Next deliverable and acceptance check |
 |---|---|
 | M4.7 · Media (deferred) | Configure an isolated R2 bucket. Test signed uploads, file and alt-text rejection, ownership, publishing and abandoned upload cleanup. |
-| M4.9 · Integration | Review the combined changes, publish the integration branch when authorized, then open a PR and verify CI before merging. |
+| M8 · Daily maintenance | Development Sentry delivery is confirmed. [Isolated cleanup](docs/DEVELOPMENT.md#isolated-daily-maintenance) passed twice. Hosted scheduling remains pending. |
 | M5–M6 · Discussion and tracking | Stress-test 1,000-comment threads, depth limits, concurrent votes and episode-thread creation. Verify mobile anime previews and private progress across accounts. |
-| M7–M8 · Safety and hardening | Verify report thresholds, moderation visibility, limits, notifications, scheduled jobs and monitoring. Finish staging OAuth, provider rights and fallback decisions, manual accessibility, performance and policy checks. |
+| M7–M8 · Safety and hardening | Verify report thresholds, moderation visibility, limits, notifications, hosted scheduling and staging monitoring. Finish staging OAuth, provider rights and fallback decisions, manual accessibility, performance and policy checks. |
 | M9 · Beta | Verify backup restoration and rollback, configure hosting and domain, review starter content and run the planned 50-person beta. |
 
 **Release risk** — Discover and Feed exceeded the 2.5-second LCP target in local development. Measure again on staging under mobile 4G conditions. Live R2, hosted OAuth and production recovery remain unverified.

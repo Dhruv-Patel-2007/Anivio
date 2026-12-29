@@ -1,6 +1,15 @@
 # Anivio — Next Tasks Checklist for Rohit (Hosted Staging & M9 Launch)
 
-> **Current sequence** — Review the [local integration](docs/DEVELOPMENT.md#m4-branch-integration) before publishing. Run the PostgreSQL concurrency smoke test on a disposable database. Keep Cloudflare R2, backup provisioning and live upload checks deferred. The historical checklist below describes hosted requirements and does not replace existing local configuration.
+## Current development checklist
+
+- [x] M4 integration merged in PR #5 with PostgreSQL concurrency checks passing.
+- [x] [Development Sentry delivery](docs/DEVELOPMENT.md#development-monitoring-verification) confirmed in the dashboard.
+- [x] Local daily maintenance rejects unauthenticated GET and POST with 403 and no-store.
+- [x] [Daily cleanup](docs/DEVELOPMENT.md#isolated-daily-maintenance) passed twice with disposable data and simulated storage and metadata.
+- [ ] Next local check — verify manual keyboard navigation and 200% zoom on Discover, Feed and the post composer. Record any clipped controls or lost focus.
+- [ ] Test hosted scheduling and staging telemetry separately when staging is available.
+
+Keep R2, live uploads and backup provisioning deferred. The hosted checklist below is historical planning. Preserve the local dev-m4 configuration.
 
 > **Date:** 28 December 2026  
 > **Baseline:** `origin/main` @ `23259c6` (all local milestones **M0–M8 + M9 local launch polish** complete; `62/62` Vitest + `21/21` Playwright E2E passing).  

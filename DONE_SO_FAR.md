@@ -1,6 +1,6 @@
 # Anivio — Completed Work Handover (`main` @ `23259c6`)
 
-> **Integration update** — The original results below describe the earlier main baseline. The local [M4 integration record](docs/DEVELOPMENT.md#m4-branch-integration) combines the subsequent hydration and CI fixes through `4943a9e` with Rohit’s nine commits through `a6a9864`. Hosted checks are separate.
+> **Current update** — PR #5 merged into main at `e5479e0`. [Development Sentry delivery](docs/DEVELOPMENT.md#development-monitoring-verification) was confirmed in the dashboard. [Daily maintenance](docs/DEVELOPMENT.md#isolated-daily-maintenance) passed two isolated runs. The original results below describe the earlier baseline.
 
 > **Date:** 28 December 2026  
 > **Prepared for:** Rohit  

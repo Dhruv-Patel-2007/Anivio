@@ -3,6 +3,16 @@
 > **Single Source of Truth (SSOT) for Application Hardening, QA Test Suite, Deployment & CI/CD**  
 > Status: Implementation in progress · 16 December 2026
 
+## Development monitoring
+
+Use a dedicated development Sentry project. Set `SENTRY_DSN` and `SENTRY_ENVIRONMENT=development` in the ignored local environment file and restart the development server. Keep hosted projects separate. No Sentry management token is needed to send errors.
+
+For a smoke test, send one synthetic request error through the server hook with a route template and a synthetic digest. Check the development project for **Unhandled Anivio request error** and match the digest. A successful HTTP response alone only confirms ingestion. The hook drops user, request, extra, breadcrumbs and contexts. Never attach raw errors or real request data to a test.
+
+Run `pnpm test src/test/safety.test.ts` to repeat the [isolated database check](DEVELOPMENT.md#isolated-daily-maintenance). It supplies its own test credentials and closes the database on completion. No hosted credentials are needed.
+
+For daily maintenance, check unauthenticated GET and POST on localhost first. Both must return 403 with `Cache-Control: no-store`. Run authorized cleanup only in a disposable test environment with synthetic records, a temporary secret and simulated external services. Compare expired and active records before and after two runs. Keep hosted scheduling separate.
+
 ## Ice implementation notes
 
 ### M4.7 private development bucket
@@ -198,7 +208,8 @@ All configuration values are environment-driven and strictly validated at boot t
 | `R2_PUBLIC_URL` | Public CDN delivery origin (`https://media.anivio.app`) | No | Local, Vercel Preview, Production |
 | `TENRAI_BASE_URL` | Primary Tenrai API endpoint URL | No | Local, Vercel Preview, Production |
 | `CRON_SECRET` | Shared secret authorizing `/api/cron/daily` | **YES** | Vercel Environment Settings |
-| `SENTRY_DSN` | Sentry project DSN for server errors | No | Local, Vercel Preview, Production |
+| `SENTRY_DSN` | Environment-specific project for server errors | No | Local, Vercel Preview, Production |
+| `SENTRY_ENVIRONMENT` | SDK event label, set to `development` locally | No | Per environment |
 | `NEXT_PUBLIC_SITE_URL`| Canonical site origin (`https://anivio.app`) | No | Local, Vercel Preview, Production |
 
 ---

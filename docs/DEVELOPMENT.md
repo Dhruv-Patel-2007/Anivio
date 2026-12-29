@@ -3,7 +3,21 @@
 > **Single Source of Truth (SSOT) for Milestones, Task Checklists, Git Workflow & Release History**  
 > Status: Implementation in progress · 16 December 2026
 
+## Development monitoring verification
+
+The local health endpoint returned HTTP 200 with Neon dev-m4 and Redis responding. The six safety tests passed, including mocked redaction. One synthetic server error passed through the request hook and a test transport that forwarded only selected fields. Sentry accepted it with HTTP 200. The operator confirmed **ANIVIO-DEV-1** in the development dashboard with one event and zero associated users. This verifies development delivery. Staging, production and a full live payload audit remain outside this check.
+
+Local unauthenticated GET and POST requests to `/api/cron/daily` both returned 403 with no-store. See the [isolated daily maintenance test](#isolated-daily-maintenance).
+
+## Isolated daily maintenance
+
+The [safety suite](../src/test/safety.test.ts) applied all three migrations to a fresh in-memory PGlite database. Authorized GET followed by POST returned HTTP 200 and no-store each time. Both passes preserved the active session, recent upload, recent search snapshot, older anime snapshot and recent audit hash. The expired session, 25-hour upload and stale search result disappeared. The 31-day audit row remained with its IP hash cleared.
+
+The real queue sweep removed one simulated object across both passes and left no queued jobs. Both calls requested the seasonal catalog from a stub. No live storage, provider, scheduler or Neon connection was required. All 69 Vitest tests across 16 files, strict TypeScript, formatting and the optimized build passed. The shared route estimate was 145,352 gzip bytes. Chrome passed 22 of 23 journeys on the first run. The post-locking permissions test timed out at 120 seconds and passed alone with a 240-second allowance. The repository timeout is unchanged.
+
 ## M4 branch integration
+
+[PR #5](https://github.com/Dhruv-Patel-2007/Anivio/pull/5) merged into main at `e5479e0` after CI passed, including PostgreSQL concurrency.
 
 The local branch `feat/m4-integration` joins main at `4943a9e` and all nine feature commits through `a6a9864`. Both original branches retain their history. The sections below describe earlier milestone runs.
 
@@ -178,7 +192,7 @@ The roadmap below tracks release gates, not completed milestones. Allow 22–26 
 | M5 | Comment tree, votes and ranking | Load and conversation order tests on hosted PostgreSQL |
 | M6 | Tracking, desktop previews and episode discussions | Remote tag and progress edge cases |
 | M7 | Reporting, filtering and moderator actions | Authorization and abuse tests |
-| M8 | Search, reply and mention inbox, cron, Sentry hook, axe and health checks | Verify live scheduling, telemetry, manual accessibility and failure recovery |
+| M8 | Search, reply and mention inbox, cron, Sentry hook, axe and health checks | Verify hosted scheduling and staging telemetry, manual accessibility and failure recovery |
 | M9 | Seed script for eight communities and thirty prompts | Infrastructure, recovery, beta and launch |
 
 This document is the operational guide for executing development on the Anivio Anime Community Platform. It defines the 10 sequential implementation milestones, the engineering handbook, naming standards, and the release changelog.
