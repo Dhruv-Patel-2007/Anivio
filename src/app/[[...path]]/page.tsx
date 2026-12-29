@@ -1,3 +1,4 @@
+import { threadPageSize, threadQuery } from "@/modules/thread";
 import { feedPage, feedSort, sorts, type FeedScope } from "@/modules/feed";
 import { positive, pageOf, MAX_INTEGER } from "@/modules/metadata/episodes";
 import { episodePage } from "@/modules/metadata";
@@ -144,7 +145,8 @@ async function PageContent({ params, searchParams }: Params) {
     section === "communities" ||
     (section === "search" && s.tab === "Communities");
   const needsCommunities =
-    !directory && (uid || ["feed", "c"].includes(section));
+    !directory &&
+    (uid || section === "feed" || (section === "c" && sub !== "p"));
   const [counts, watch, communities] = await Promise.all([
     uid
       ? q(
@@ -230,7 +232,11 @@ async function PageContent({ params, searchParams }: Params) {
   const link = (changes: Record<string, string>) =>
     url + "?" + new URLSearchParams({ ...s, ...changes });
   const actions = (r: Row, kind = "post") =>
-    r.author_id === uid ? (
+    !uid ? (
+      <span>
+        {r.score} {r.score === 1 ? "point" : "points"}
+      </span>
+    ) : r.author_id === uid ? (
       button("remove", "Delete", r.id, kind)
     ) : (
       <>
@@ -437,11 +443,13 @@ async function PageContent({ params, searchParams }: Params) {
   async function thread(id: string) {
     if (!isUuid(id)) notFound();
     const [raw] = await q(
-      "select c.slug from posts p join communities c on c.id=p.community_id where p.id=$1",
+      `select c.slug,v.id as visible,v.locked from posts p
+       join communities c on c.id=p.community_id
+       left join visible_posts v on v.id=p.id where p.id=$1`,
       id,
     );
     if (!raw || (section === "c" && raw.slug !== key)) notFound();
-    const [p] = await q("select locked from visible_posts where id=$1", id);
+    const canReply = uid && raw.visible && !raw.locked;
     let branch = isUuid(s.branch || "") ? s.branch : null;
     if (branch) {
       const [found] = await q(
@@ -455,19 +463,7 @@ async function PageContent({ params, searchParams }: Params) {
       100000,
       Math.max(0, Math.trunc(Number(s.start) || 0)),
     );
-    const rows = await q(
-      `with roots as (select id,path,depth,created_at from comments where post_id=$1 and parent_id is not distinct from $2::uuid order by created_at,id limit 51 offset $3),
-visible_roots as (select * from roots order by created_at,id limit 50)
-select c.id,c.parent_id,c.depth,v.username,v.author_id,v.score,v.is_spoiler,
-case when not v.is_spoiler then v.content end body,
-(select count(*)>50 from roots) more,
-c.depth=r.depth+2 and exists(select 1 from comments child where child.parent_id=c.id) deeper
-from visible_roots r join comments c on c.post_id=$1 and c.path <@ r.path and c.depth<=r.depth+2
-left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
-      id,
-      branch,
-      offset,
-    );
+    const rows = await q(threadQuery, id, branch, offset);
     const children = new Map<string | null, Row[]>();
     for (const r of rows) {
       if (!children.has(r.parent_id)) children.set(r.parent_id, []);
@@ -489,7 +485,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
                     )}
                     <div className="line">
                       {actions(r, "comment")}
-                      {r.depth < 8 && p && !p.locked && (
+                      {r.depth < 8 && canReply && (
                         <details>
                           <summary>Reply</summary>
                           {reply(id, r.id)}
@@ -498,12 +494,17 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
                     </div>
                   </>
                 )}
-                {r.deeper ? (
-                  <a className="row" href={link({ branch: r.id, start: "0" })}>
+                {children.has(r.id) && tree(r.id)}
+                {r.deeper && (
+                  <a
+                    className="row"
+                    href={link({
+                      branch: r.id,
+                      start: String(children.get(r.id)?.length ?? 0),
+                    })}
+                  >
                     Continue this thread →
                   </a>
-                ) : (
-                  tree(r.id)
                 )}
               </details>
             </li>
@@ -513,13 +514,28 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
     }
     return (
       <div className="reading">
-        {p ? await posts({ kind: "post", id }) : <p>[Removed]</p>}
-        {p && !p.locked && reply(id)}
+        {raw.visible ? await posts({ kind: "post", id }) : <p>[Removed]</p>}
+        {canReply && reply(id)}
+        {raw.visible && !uid && (
+          <p>
+            <a
+              href={
+                "/auth/signin?back=" +
+                encodeURIComponent(branch || offset ? link({}) : url)
+              }
+            >
+              Sign in to{" "}
+              {raw.locked ? "vote or report" : "reply, vote or report"}
+            </a>
+          </p>
+        )}
         <h2>Conversation</h2>
         {branch && <a href={url}>← Full discussion</a>}
         {tree(branch)}
         {rows[0]?.more && (
-          <a href={link({ start: String(offset + 50) })}>More replies →</a>
+          <a href={link({ start: String(offset + threadPageSize) })}>
+            More replies →
+          </a>
         )}
       </div>
     );
@@ -801,9 +817,9 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
       return <CreateCommunity />;
     }
     if (section === "feed" || section === "c") {
+      if (section === "c" && sub === "p") return thread(detail);
       const c = communities.find((x) => x.slug === key);
       if (section === "c" && !c) notFound();
-      if (c && sub === "p") return thread(detail);
       if (c && sub === "submit") {
         if (!uid) redirect("/auth/signin?back=" + encodeURIComponent(url));
         if (!c.role && !(s.edit && mod(c))) notFound();

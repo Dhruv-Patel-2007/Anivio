@@ -5,14 +5,7 @@ import { citext } from "@electric-sql/pglite/contrib/citext";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { migrations, seed } from "../../scripts/seed.mjs";
 
-const threadQuery = `with roots as (select id,path,depth,created_at from comments where post_id=$1 and parent_id is not distinct from $2::uuid order by created_at,id limit 51 offset $3),
-visible_roots as (select * from roots order by created_at,id limit 50)
-select c.id,c.parent_id,c.depth,v.username,v.author_id,v.score,v.is_spoiler,
-case when not v.is_spoiler then v.content end body,
-(select count(*)>50 from roots) more,
-c.depth=r.depth+2 and exists(select 1 from comments child where child.parent_id=c.id) deeper
-from visible_roots r join comments c on c.post_id=$1 and c.path <@ r.path and c.depth<=r.depth+2
-left join visible_comments v on v.id=c.id order by c.created_at,c.path`;
+import { threadQuery } from "@/modules/thread";
 
 type ThreadRow = {
   id: string;
@@ -28,6 +21,58 @@ type ThreadRow = {
 };
 
 describe("M5-M6 discussion and tracking invariants", () => {
+  test("a 999-reply branch resumes after its preview without gaps or duplicates", async () => {
+    const db = new PGlite({ extensions: { ltree, citext, pg_trgm } });
+    try {
+      for (const [, sql] of migrations()) await db.exec(sql);
+      await db.exec(seed());
+      const [post] = (
+        await db.query<{ id: string }>("select id from posts limit 1")
+      ).rows;
+      const [root] = (
+        await db.query<{ id: string }>(
+          "select add_comment(id,author_id,null,'Root',false) id from posts where id=$1",
+          [post.id],
+        )
+      ).rows;
+      // Identical timestamps exercise the UUID tie-breaker across the handoff.
+      await db.query(
+        `insert into comments(post_id,author_id,parent_id,path,depth,content,is_spoiler)
+         select post_id,author_id,id,path || nextval('comment_path_seq')::text::ltree,2,'Reply '||n,n%2=0
+         from comments cross join generate_series(1,999) n where id=$1`,
+        [root.id],
+      );
+      const read = async (parent: string | null, offset: number) =>
+        (await db.query<ThreadRow>(threadQuery, [post.id, parent, offset]))
+          .rows;
+      const initial = await read(null, 0);
+      expect(initial).toHaveLength(51);
+      expect(initial.find((r) => r.id === root.id)).toMatchObject({
+        deeper: true,
+        more: false,
+      });
+      const replies = initial.filter((r) => r.parent_id === root.id);
+      for (;;) {
+        const rows = await read(root.id, replies.length);
+        expect(rows.length).toBeGreaterThan(0);
+        expect(rows.length).toBeLessThanOrEqual(50);
+        replies.push(...rows);
+        if (!rows[0].more) break;
+        expect(replies.length).toBeLessThan(999);
+      }
+      const expected = await db.query<{ id: string }>(
+        "select id from comments where parent_id=$1 order by created_at,id",
+        [root.id],
+      );
+      expect(replies.map((r) => r.id)).toEqual(expected.rows.map((r) => r.id));
+      expect(
+        replies.filter((r) => r.is_spoiler && r.body === null),
+      ).toHaveLength(499);
+    } finally {
+      await db.close();
+    }
+  }, 60000);
+
   test("1,000-comment pagination, branch windowing, deleted parents, votes, and episode uniqueness", async () => {
     const db = new PGlite({ extensions: { ltree, citext, pg_trgm } });
     try {
