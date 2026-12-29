@@ -301,6 +301,7 @@ Share variable **names only**. Never commit or send `.env.local`, OAuth JSON fil
 
 ### Evidence still needed
 
+- See the [M8 accessibility audit](docs/DEVELOPMENT.md#m8-accessibility-and-responsive-layout) for Chrome results and outstanding device checks.
 - Test the browser at 320, 390, 768, 1024 and 1440 px, 200% zoom, keyboard-only navigation, reduced motion and a screen reader. Check missing images, long titles, empty results and errors.
 - Measure mobile LCP below 2.5 s, CLS below 0.1, 44 px interactive targets and normal text contrast of at least 4.5:1. Check compressed first-load JavaScript below 180 KB for discovery and feed and below 200 KB for show pages.
 - Seed a 1,000-comment thread in an isolated environment. Check conversation order and depth rejection. Measure server time separately from k6 HTTP waiting time. The local row-count test cannot establish the hosted p95.

@@ -3,6 +3,17 @@
 > **Single Source of Truth (SSOT) for Milestones, Task Checklists, Git Workflow & Release History**  
 > Status: Implementation in progress · 16 December 2026
 
+## M8 accessibility and responsive layout
+
+Chrome reproduced a compact menu that stayed open after Escape. Escape now closes it and returns focus to the trigger. Tab out closes the disclosure without moving focus back. The current page is marked in the menu and highlighted in the bottom navigation. The composer wraps formatting buttons, exposes Heading and Quote toggle state and keeps the spoiler label easy to activate.
+
+- [Keyboard checks](../e2e/accessibility.spec.ts) exercise the compact menu at 320, 640 and 768 CSS pixels, including 640 × 360 landscape. Existing checks cover skip navigation and search suggestions with reduced motion.
+- [Composer checks](../e2e/composer.spec.ts) verify 44 × 44 CSS pixel minimum buttons and no horizontal toolbar scrolling at 320, 390, 640, 768, 1024 and 1440 pixels. Heading and Quote toggle with Enter.
+- At 200% site zoom in an isolated Chrome profile, a 1280-pixel window gave a 631 CSS pixel viewport. Discover, Feed, Communities, sign-in, a populated show, Episode 2 and the loaded composer had no horizontal document overflow or horizontally clipped controls in the sample. The editor showed seven buttons and visible keyboard focus.
+- Release checks still need a screen reader and real touch hardware. Check page announcements, focus after closing dialogs, spoiler reveal, suggestion announcements and editor controls. Automated checks cannot confirm the spoken experience.
+
+All 24 Chrome journeys passed with a local 240-second per-test allowance. The repository timeout is unchanged. All 69 Vitest tests, strict TypeScript, formatting and the optimized build passed. The shared route gzip estimate was 145,423 bytes. Tests used isolated local data and no hosted credentials.
+
 ## Development monitoring verification
 
 The local health endpoint returned HTTP 200 with Neon dev-m4 and Redis responding. The six safety tests passed, including mocked redaction. One synthetic server error passed through the request hook and a test transport that forwarded only selected fields. Sentry accepted it with HTTP 200. The operator confirmed **ANIVIO-DEV-1** in the development dashboard with one event and zero associated users. This verifies development delivery. Staging, production and a full live payload audit remain outside this check.

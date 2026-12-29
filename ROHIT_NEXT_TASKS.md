@@ -6,7 +6,8 @@
 - [x] [Development Sentry delivery](docs/DEVELOPMENT.md#development-monitoring-verification) confirmed in the dashboard.
 - [x] Local daily maintenance rejects unauthenticated GET and POST with 403 and no-store.
 - [x] [Daily cleanup](docs/DEVELOPMENT.md#isolated-daily-maintenance) passed twice with disposable data and simulated storage and metadata.
-- [ ] Next local check — verify manual keyboard navigation and 200% zoom on Discover, Feed and the post composer. Record any clipped controls or lost focus.
+- [x] [M8 Chrome audit](docs/DEVELOPMENT.md#m8-accessibility-and-responsive-layout) covered keyboard navigation, toolbar reflow and 200% site zoom.
+- [ ] Check the same journeys with a screen reader and physical touch device. Record device, browser, screen reader and any unexpected focus or announcement behavior.
 - [ ] Test hosted scheduling and staging telemetry separately when staging is available.
 
 Keep R2, live uploads and backup provisioning deferred. The hosted checklist below is historical planning. Preserve the local dev-m4 configuration.
