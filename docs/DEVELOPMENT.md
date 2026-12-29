@@ -3,6 +3,26 @@
 > **Single Source of Truth (SSOT) for Milestones, Task Checklists, Git Workflow & Release History**  
 > Status: Implementation in progress · 16 December 2026
 
+## M8 reader hardening
+
+The local benchmark uses an optimized disposable Next.js copy with synthetic PGlite records. The standard release build keeps its environment checks. No hosted database, OAuth provider, external artwork, Sentry project or paid service is needed to collect the local samples.
+
+The optional [reader server](../scripts/reader-server.mjs) shares one unfinished HTML render between overlapping anonymous requests to the same public path. After completion it discards the result. Cookie-bearing requests, credentials, non-GET methods, query strings, prefetches and React Server Component requests bypass sharing. Tests cover independent paths, fresh subsequent requests, session isolation and Set-Cookie fallback. See [operational limits](OPERATIONS.md#anonymous-reader-server).
+
+**Workload.** After a warm-up, 200 Node clients alternated Feed and the 1,000-comment wide discussion for 30 seconds. Each read consumed the body and checked the expected heading. The load generator ran separately from the server on the same machine. Results are measured HTTP time to first byte and include queueing. They do not establish server-only processing time or hosted k6 capacity.
+
+| Local server | Completed reads | Feed p95 | Thread p95 | Errors |
+| --- | ---: | ---: | ---: | ---: |
+| Standard Next.js | 1,374 | 6,758 ms | 6,213 ms | 0 |
+| Optional Node reader server | 41,084 | 211 ms | 204 ms | 0 |
+| Optional Node reader server after connection tuning | 50,014 | 172 ms | 162 ms | 0 |
+
+Both separate-process runs of the optional server met the 400 ms local thread target. Sharing an event loop between the load driver and renderer produced more variable timings. One earlier run recorded 72 connection resets. The listener now keeps idle sockets alive for 60 seconds. The final same-process diagnostic completed 20,400 requests with zero errors, Feed p95 422 ms and thread p95 399 ms. This leaves very little headroom. Vercel and the default Next.js command do not run this listener.
+
+**Discover.** The initial document now contains the hero and priority poster fallbacks. The nested discussion boundary can continue streaming. A single rounded SVG path replaces individual pixel rectangles. The CSS hero remains on mobile and reduced-motion displays. On a 390 × 844 Chrome viewport with DPR 2, 4× CPU throttling, 100 ms latency, 9 Mbps download and blocked external artwork, three fresh contexts measured LCP of 2,248, 1,688 and 1,616 ms. Maximum CLS was 0.0024. A separate Feed sample was 2,736 ms. Repeat with real artwork and on physical devices before release.
+
+**Regression evidence.** 74 Vitest tests and 25 Chrome journeys passed, including Discover with JavaScript disabled and remote artwork blocked. Chrome used a local 240-second per-test allowance. Strict TypeScript and the release build passed. The shared route estimate was 145,524 gzip bytes.
+
 ## M8 thread performance and recovery
 
 **Release status remains open.** A local simulation with 200 readers had zero errors after optimization, but thread p95 exceeded 400 ms. A hosted k6 run and a server processing trace are still required.

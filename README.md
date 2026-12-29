@@ -1,6 +1,6 @@
 # Anivio
 
-[Team handover and implementation status](CONTEXT.md) covers local setup, the demo, feature ownership, verified integrations and remaining release checks.
+[Shareable team handover](TEAM_HANDOVER.md) summarizes implemented features and outstanding launch work. [Detailed project context](CONTEXT.md) covers setup and verification history.
 
 **Where anime discovery meets community discussion.**
 

@@ -116,6 +116,14 @@ Use a dedicated release operator account. After OAuth onboarding, verify its use
 
 ---
 
+## Anonymous reader server
+
+For an isolated Node deployment, run `pnpm build` and `pnpm start:readers` with the usual validated server configuration. It binds to 127.0.0.1 and uses PORT or 3000. Keep this listener behind a trusted local reverse proxy if evaluating it outside a workstation. The normal `pnpm start` and Vercel paths remain unchanged.
+
+Only bare /feed and /c/{slug}/p/{uuid} GET requests can share an in-flight render. A clean loopback request supplies no browser credentials. At most 32 distinct paths can be pending. Responses over 1 MiB, non-HTML, encoded responses, redirects, cookie-setting responses and errors fall back to a normal request. No completed HTML is kept. Validate cookie bypass and current moderation visibility after any routing change.
+
+Compare results using [the reader audit](DEVELOPMENT.md#m8-reader-hardening). Run real load tests only against disposable targets with sufficient quota. Avoid shared free-tier and production services.
+
 ## Local performance and recovery checks
 
 Run `pnpm test src/test/discussion.test.ts src/test/recovery.test.ts` using the built-in disposable PGlite fixtures. No database URL or credentials are needed. See the [local measurements](DEVELOPMENT.md#m8-thread-performance-and-recovery) for limits and workload details. The snapshot test never reads a hosted database or writes a backup file.

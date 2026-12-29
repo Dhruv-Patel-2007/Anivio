@@ -1,4 +1,6 @@
-# Anivio team handover · Rohit · M4 integration
+# Anivio team handover · Rohit · M8
+
+See the [shareable project brief](TEAM_HANDOVER.md) for current implementation and release gaps. The M4 record below describes the earlier merge.
 
 **Merged into main** — [PR #5](https://github.com/Dhruv-Patel-2007/Anivio/pull/5) landed at `e5479e0`. See the [integration record](docs/DEVELOPMENT.md#m4-branch-integration).
 
@@ -61,7 +63,7 @@ pnpm exec playwright test --workers=1 --timeout=240000
 | M4.7 · Media (deferred) | Configure an isolated R2 bucket. Test signed uploads, file and alt-text rejection, ownership, publishing and abandoned upload cleanup. |
 | M8 · Daily maintenance | Development Sentry delivery is confirmed. [Isolated cleanup](docs/DEVELOPMENT.md#isolated-daily-maintenance) passed twice. Hosted scheduling remains pending. |
 | M8 · Accessibility | [Compact navigation and composer fixes](docs/DEVELOPMENT.md#m8-accessibility-and-responsive-layout) verified in Chrome. Screen-reader and touch-device checks remain open. |
-| M5–M6 · Discussion and tracking | [Local 1,000-comment tests](docs/DEVELOPMENT.md#m8-thread-performance-and-recovery) and snapshot recovery passed functional checks. The 200-reader p95 missed budget. Follow up on concurrency and episode creation. Verify mobile anime previews and private progress across accounts. |
+| M5–M6 · Discussion and tracking | [Local 1,000-comment tests](docs/DEVELOPMENT.md#m8-thread-performance-and-recovery) and snapshot recovery passed functional checks. The [optional Node listener](docs/DEVELOPMENT.md#m8-reader-hardening) met the local target in the separate-process test. Hosted performance remains open. Follow up on concurrency and episode creation. Verify mobile anime previews and private progress across accounts. |
 | M7–M8 · Safety and hardening | Verify report thresholds, moderation visibility, limits, notifications, hosted scheduling and staging monitoring. Finish staging OAuth, provider rights and fallback decisions, manual accessibility, performance and policy checks. |
 | M9 · Beta | Verify backup restoration and rollback, configure hosting and domain, review starter content and run the planned 50-person beta. |
 
