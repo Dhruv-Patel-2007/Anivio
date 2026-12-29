@@ -7,6 +7,14 @@ export function Document({
   block: Block;
   render?: (text: string) => ReactNode;
 }) {
+  if (block.type === "animeTag") {
+    const token = "@[" + block.attrs?.id + "]";
+    return render ? (
+      <>{render(token)}</>
+    ) : (
+      <span className="anime-token">{block.attrs?.label}</span>
+    );
+  }
   const children = block.content?.map((b, i) => (
     <Document block={b} key={i} render={render} />
   ));

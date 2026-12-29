@@ -1,6 +1,6 @@
 # Anivio | Team handover and implementation context
 
-**M4.4 handover · Three-person project**
+**M4 integration handover · Three-person project**
 
 Start with [Rohit’s short handover](ROHIT_CONTEXT.md) for the branch status, commit map, latest results and next tasks. This longer guide covers setup, architecture and release checks.
 
@@ -10,7 +10,7 @@ Anivio helps people discover seasonal anime, track what they watch and find reco
 
 ## Project progress at a glance
 
-M3 merged through PR #4. M4 uses a separate development project. The [M4 verification record](docs/DEVELOPMENT.md#m4-community-verification) covers database setup, community roles, membership isolation and directory browsing. Next, review the discussion feed and sorting in M4.5.
+The local integration branch combines Dhruv’s main at `4943a9e` with Rohit’s nine commits ending at `a6a9864`. The merge includes the later discussion, moderation and launch changes already on main. M4 uses a separate development project. The [M4 verification record](docs/DEVELOPMENT.md#m4-community-verification) covers database setup, community roles, membership isolation, directory browsing, ranked discussion feeds and composer isolation. M4.7 passed isolated database and local media checks. Live Cloudflare uploads are pending.
 
 The [M3.7 verification record](docs/DEVELOPMENT.md#m37-outage-and-recovery-verification) covers simulated Tenrai and Redis failures. The [M3.8 audit](docs/DEVELOPMENT.md#m38-performance-accessibility-and-layout) covers poster loading, keyboard navigation, responsive layouts and remaining release checks.
 
@@ -47,7 +47,11 @@ Work through these checks in milestone order. Record the date, environment and r
 - [ ] **M2 hosted** — Verify callbacks and provider revocation on isolated staging.
 - [x] **M3 local** — Tested cached and unavailable pages and recovery during simulated Tenrai and Redis outages.
 - [x] **M4.1–4.4 local** — Verified database setup, creation limits, roles, privacy, directory filtering and pagination.
-- [ ] **M4.5–4.9** — Review feeds and sorting, draft recovery and post controls. Connect Upstash and R2 in staging. Verify image publishing, rejected uploads and abandoned-file cleanup. Complete branch review and CI.
+- [x] **M4.5 local** — Verified Hot, New and Best, bidirectional pagination, pinned posts and spoiler controls.
+- [x] **M4.6 local** — Tested preview, keyboard anime tagging, transactional publishing and draft recovery across two accounts.
+- [x] **M4.7 offline** — Tested signing, WebP conversion, ownership, expiry, retry and cleanup with simulated storage.
+- [x] **M4.8 local** — Retained shared edit permissions, HTTP 404 handling, lock and pin controls and spoiler protections.
+- [ ] **M4.9 review** — Review the integration branch and run hosted CI before merging into main. Live R2 upload and cleanup verification remain deferred.
 - [ ] **M5–M6** — Exercise a 1,000-comment conversation under load, concurrent votes and episode creation. Test saving a tagged anime on mobile and tracking a show with an unknown episode count.
 - [ ] **M7–M8** — Verify moderator boundaries, new-account limits, Redis failure behavior, notifications, cron execution and Sentry delivery. Complete accessibility, performance and policy reviews.
 - [ ] **M9** — Verify deployment rollback and restore an encrypted backup into an isolated database. Confirm the production domain, review starter content and complete the planned 50-person beta before wider release.
@@ -73,8 +77,8 @@ Work through these checks in milestone order. Record the date, environment and r
 | Local app connected to Neon | Verified from one development machine. Three migrations recorded and 30 visible posts returned. |
 | Google OAuth | The initial token exchange failed with `invalid_client`. After replacing the secret and restarting, Google returned to Anivio's username onboarding screen. A read-only Neon check changed from no linked Google account or active session to a linked account with an unexpired session. |
 | Onboarding and persistence | Google and Discord had distinct users with one active session and one saved show each. The earlier disposable account was anonymized, including its post and seven comments. |
-| TypeScript and Vitest | Strict type checking and all 41 tests passed at M4.4. |
-| Browser tests | All 13 Chrome journeys passed on isolated PGlite, including membership rollback, role isolation, directory filters, joined-state persistence and accessibility. |
+| TypeScript and Vitest | Strict type checking and all 68 tests passed on the integration branch. |
+| Browser tests | All 23 Chrome journeys passed on isolated PGlite. Coverage includes two-account drafts, keyboard tagging, scoped pagination, access controls, spoilers and automated accessibility checks. |
 | Production | Hosted OAuth, uploads, telemetry, rate limiting, recovery and release checks remain open. |
 
 ## 2. Run the project
@@ -161,13 +165,13 @@ Tenrai applies genre, status and sort before pagination. The preview filters and
 - Auth.js uses Google and Discord providers. With PostgreSQL, the Drizzle adapter persists users, provider accounts and sessions. The preview uses a separate local cookie and a session row. The viewer lookup excludes deleted users.
 - Onboarding accepts 3–24 letters, digits, underscores or hyphens. The names `admin`, `mod` and `anivio` are reserved. The app carries a return destination through sign-in.
 - Community creation establishes ownership. Owners can manage moderators by username in their own community. Members can join and leave. Author edits require current membership. Owners and moderators have community-scoped moderation privileges.
-- The lazy-loaded Tiptap composer supports preview and per-community drafts in browser session storage. Drafts do not sync across devices. Server validation restricts document structure and formatting. Supported content includes paragraphs, level 2–3 headings, lists, quotes, code blocks, bold, italic, strike and inline code.
-- Selecting an anime suggestion inserts a textual `@[MAL_ID]` marker. The server processes the document and stores anime associations in `post_tags`. Published references open a preview with tracking and show navigation. A plain `@username` is a separate notification mechanism, limited to five distinct names per scan.
+- The lazy-loaded Tiptap composer supports preview and same-tab recovery of title, body and spoiler state per account, community and edit target. Only matching server versions are restored. Save any needed text from older unversioned drafts before switching builds. Reattach images after reload. Drafts clear on confirmed publication or discard and do not sync across devices. Server validation restricts document structure and formatting. Supported content includes paragraphs, level 2–3 headings, lists, quotes, code blocks, bold, italic, strike and inline code.
+- Selecting an anime suggestion inserts an inline `animeTag` node. Searchable text retains `@[MAL_ID]` markers. The server processes the document and stores anime associations in `post_tags`. Published references open a preview with tracking and show navigation. A plain `@username` is a separate notification mechanism, limited to five distinct names per scan.
 - Spoiler bodies require an explicit reveal action. Search excludes marked spoiler posts and comments. Avoid exposing protected text in excerpts, attributes or metadata. Media attachments are rejected on spoiler posts.
 
 ### Conversations, safety and privacy
 
-- Feed queries sort pins first, then Hot rank, creation time or Wilson lower bound for Best. Creation time and ID break ties. The feed uses an `after` cursor with 30 posts per page. Comment branches use a different approach with 50 roots per page and an offset.
+- Feed queries sort pins first, then Hot rank, creation time or Wilson lower bound for Best. Creation time and ID break ties. Feeds use scoped `before` and `after` cursors with 30 posts per page. Invalid anchors return the first page with a notice. Comment branches use a different approach with 50 roots per page and an offset.
 - PostgreSQL `ltree` stores reply paths with a maximum depth of eight. Branch navigation limits the amount rendered. Hidden or removed replies can retain a placeholder to preserve the conversation.
 - Votes support up, down and neutral. The write path updates vote totals, scores and author karma. Test repeated votes and reversals when modifying the ranking logic.
 - Three eligible open reports can filter a target. The threshold query counts reporters whose accounts were more than 24 hours old at report time. Moderators and owners act within their communities. Administrators can shadowban. Actions include resolving reports, removal, pinning and locking.
@@ -213,7 +217,7 @@ flowchart TD
 | [Editor](src/components/Editor.tsx), [LazyEditor](src/components/LazyEditor.tsx), [Document](src/components/Document.tsx), [Upload](src/components/Upload.tsx) | Authoring, deferred editor loading, safe rendering and image selection. |
 | [Auth](src/auth.ts), [database](src/lib/db.ts), [limits](src/lib/limits.ts) | Identity, database selection, parameterized SQL, transactions and Redis token buckets. Drizzle supplies the Auth.js adapter. Most product queries use SQL through `q` and `atomic`. |
 | [Actions](src/modules/actions.ts) | `act` dispatches form operations, `save` handles private tracking and `reveal` retrieves protected content. Check authorization here even when a button is hidden. |
-| [Document validation](src/modules/document.ts), [media](src/modules/media.ts) | Zod schema, text extraction, staged media, image processing and cleanup. |
+| [Post storage](src/modules/composer.ts), [document validation](src/modules/document.ts), [media](src/modules/media.ts) | Zod schema, text extraction, staged media, image processing and cleanup. |
 | [Catalogue](src/modules/metadata/index.ts), [policy](src/modules/metadata/policy.ts), [sample](src/modules/metadata/sample.json) | Tenrai calls, normalization, rating filters, snapshots, episode caching and preview data. |
 | [Instrumentation](src/instrumentation.ts), [sitemap](src/app/sitemap.ts), [Next config](next.config.mjs) | Hosted environment checks, sanitized server error reports, public URLs and framework settings. |
 | [Scripts](scripts), [SQL](drizzle), [unit tests](src/test), [browser tests](e2e) | Database bootstrap, staging checks, load tests and regression suites. |
@@ -268,7 +272,7 @@ Share variable **names only**. Never commit or send `.env.local`, OAuth JSON fil
 | Public origin | `NEXT_PUBLIC_SITE_URL` | Local development uses localhost. Hosted validation requires HTTPS. Keep secrets out of public variables. |
 | Tenrai | `TENRAI_BASE_URL`, `LIVE_METADATA` | Optional base override. Preview can opt in with `LIVE_METADATA=true`. Persistent mode attempts live fetches on cache misses. |
 | Upstash | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Cache and limits implemented. Hosted behavior pending. |
-| Cloudflare R2 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` | Requires Redis and separate media origin. Live upload and cleanup pending. |
+| Cloudflare R2 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` | Requires Redis. Leave the public URL blank in development for private image delivery. Hosted media needs a separate origin. Live upload and cleanup pending. |
 | Scheduled work | `CRON_SECRET` | [Vercel schedule](vercel.json) defines daily execution at 03:15 UTC. Hosted execution pending. |
 | Sentry | `SENTRY_DSN` | Server hook removes user, request, extra and breadcrumb fields. Delivery and redaction checks pending. |
 
@@ -325,7 +329,7 @@ Preserve the M0–M9 order for release decisions. Each row separates existing wo
 | M1 · Foundation | Next.js, Ice shell, grid, SQL migrations and CI definition | Verify clean builds, responsive screens and preview deployment. |
 | M2 · Identity | Local Google and Discord sessions, profile settings, private lists and deletion verified | Validate both callbacks and external provider revocation in staging. |
 | M3 · Discovery | Seasons, global ranks, filters, snapshots, episode pages, watchlist progress, outage recovery and local accessibility and layout audit | Verify mobile 4G performance and manual accessibility before release. |
-| M4 · Publishing | Community creation, roles and directory verified locally. Feed, editor, drafts, mentions and media handlers exist. | Start with M4.5 feed sorting and pagination. Verify composer recovery, signed uploads, cleanup and content controls before integration. |
+| M4 · Publishing | Community creation, roles, directory, discussion feeds, composer and drafts verified locally. | Review the integration branch. Verify live uploads and cleanup after R2 is enabled. |
 | M5 · Discussion | Thread paths, voting, ranking, spoiler reveal and branch navigation | Verify order, concurrent writes and hosted latency under load. |
 | M6 · Tracking | Private lists, previews, tagged posts and episode reuse | Test mobile preview accessibility, remote titles, unknown episode totals and concurrent thread creation. |
 | M7 · Safety | Reports, filtering, scoped review, administrator actions and audit protections | Test cross-community denial, abuse paths, Redis limits and all visibility surfaces. |

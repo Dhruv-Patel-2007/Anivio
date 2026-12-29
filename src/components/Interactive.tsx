@@ -274,13 +274,42 @@ export function Watch({
   );
 }
 export function Spoiler({ id, kind }: { id: string; kind: string }) {
-  const [body, set] = useState("");
-  return body ? (
-    <p>{body}</p>
-  ) : (
-    <button onClick={async () => set(await reveal(kind, id))}>
-      Reveal spoiler
-    </button>
+  const [body, set] = useState<string | null>(null);
+  const [pending, busy] = useState(true);
+  const [error, fail] = useState(false);
+  useEffect(() => busy(false), []);
+  async function toggle() {
+    if (body !== null) {
+      set(null);
+      return;
+    }
+    busy(true);
+    fail(false);
+    try {
+      const text = await reveal(kind, id);
+      if (text === null) fail(true);
+      else set(text);
+    } catch {
+      fail(true);
+    } finally {
+      busy(false);
+    }
+  }
+  return (
+    <>
+      <button
+        type="button"
+        aria-expanded={body !== null}
+        disabled={pending}
+        onClick={toggle}
+      >
+        {body === null ? "Reveal spoiler" : "Hide spoiler"}
+      </button>
+      {error && (
+        <p role="status">Spoiler unavailable. Try again or refresh the page.</p>
+      )}
+      {body !== null && <p className="copy">{body}</p>}
+    </>
   );
 }
 export function Tag({ show, entry }: { show: Show; entry?: Row }) {

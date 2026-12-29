@@ -6,6 +6,9 @@ import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { migrations, seed } from "../../scripts/seed.mjs";
 import { insertCommunity } from "@/modules/community";
 import { membershipCases } from "./membershipCases";
+import { feedCases } from "./feedCases";
+import { composerCases } from "./composerCases";
+import { attachmentCases } from "./attachmentCases";
 import { communityPage, directoryFilters, pageSize } from "@/modules/directory";
 import { feedPage, feedPageSize } from "@/modules/feed";
 test("seed, ranking, depth cap and duplicate vote constraint", async () => {
@@ -102,24 +105,16 @@ test("seed, ranking, depth cap and duplicate vote constraint", async () => {
           spoilerPost.id,
         );
         for (const sort of ["Hot", "New", "Best"] as const) {
-          const p1 = await feedPage(run, {
-            where: "community_id=$1",
-            args: [comm.id],
-            sort,
-          });
-          expect(p1.staleCursor).toBe(false);
+          const scope = { kind: "community", id: comm.id } as const;
+          const p1 = await feedPage(run, scope, sort);
+          expect(p1.restart).toBe(false);
           expect(p1.rows).toHaveLength(feedPageSize);
           expect(p1.rows[0].id).toBe(pinned.id);
-          expect(p1.nextCursor).toBeTruthy();
+          expect(p1.next).toBeTruthy();
           if (sort === "New") expect(p1.rows[1].id).toBe(newest.id);
           if (sort === "Best") expect(p1.rows[1].id).toBe(bestWinner.id);
-          const p2 = await feedPage(run, {
-            where: "community_id=$1",
-            args: [comm.id],
-            sort,
-            after: p1.nextCursor!,
-          });
-          expect(p2.nextCursor).toBeNull();
+          const p2 = await feedPage(run, scope, sort, { after: p1.next });
+          expect(p2.next).toBeFalsy();
           const combined = [...p1.rows, ...p2.rows];
           expect(combined).toHaveLength(39);
           expect(new Set(combined.map((r) => r.id)).size).toBe(39);
@@ -136,13 +131,13 @@ test("seed, ranking, depth cap and duplicate vote constraint", async () => {
           expect(spoilerRow?.media).toBeNull();
         }
         for (const badCursor of [filtered.id, removed.id, otherPost.id]) {
-          const recovered = await feedPage(run, {
-            where: "community_id=$1",
-            args: [comm.id],
-            sort: "Hot",
-            after: badCursor,
-          });
-          expect(recovered.staleCursor).toBe(true);
+          const recovered = await feedPage(
+            run,
+            { kind: "community", id: comm.id },
+            "Hot",
+            { after: badCursor },
+          );
+          expect(recovered.restart).toBe(true);
           expect(recovered.rows[0].id).toBe(pinned.id);
         }
         throw feedRollback;
@@ -274,6 +269,24 @@ test("seed, ranking, depth cap and duplicate vote constraint", async () => {
     ).rejects.toThrow(/rewritten/);
     await vote();
     await expect(vote()).rejects.toThrow(/duplicate/);
+    await db.transaction((tx) =>
+      attachmentCases(
+        async (statement, ...args) =>
+          (await tx.query<Record<string, unknown>>(statement, args)).rows,
+      ),
+    );
+    await db.transaction((tx) =>
+      composerCases(
+        async (statement, ...args) =>
+          (await tx.query<Record<string, unknown>>(statement, args)).rows,
+      ),
+    );
+    await db.transaction((tx) =>
+      feedCases(
+        async (statement, ...args) =>
+          (await tx.query<Record<string, unknown>>(statement, args)).rows,
+      ),
+    );
   } finally {
     await db.close();
   }

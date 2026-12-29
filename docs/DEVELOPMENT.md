@@ -3,6 +3,19 @@
 > **Single Source of Truth (SSOT) for Milestones, Task Checklists, Git Workflow & Release History**  
 > Status: Implementation in progress · 16 December 2026
 
+## M4 branch integration
+
+The local branch `feat/m4-integration` joins main at `4943a9e` and all nine feature commits through `a6a9864`. Both original branches retain their history. The sections below describe earlier milestone runs.
+
+| Area | Integrated behavior |
+| --- | --- |
+| Feed | Typed scopes, scoped Previous and Next cursors, recovery to page one, safe anime excerpts, SQL spoiler masking and explicit reveal and hide. |
+| Composer | Restore title, body and spoiler only for matching viewer, community, edit target and server version. Keep legacy marker previews, structured anime tags, cursor placement, throttled search fallback and accessible toolbar states. |
+| Publication | Recheck the session and membership. Apply shared edit permissions and new-account link rules to the title and body before image processing. Store structured JSON and canonical anime references transactionally. |
+| Media and cron | Preserve dynamic configuration, signed headers, failed-signing rollback, owner-only claims, expiry and orphan protection. Keep timing-safe cron authorization and non-cacheable responses. |
+
+The optimized build passed. The shared app route measured an estimated 145,372 gzip bytes against the 180 KB budget. TypeScript and Prettier passed. All 68 Vitest tests across 16 files and 23 Chrome journeys passed in a separate checkout with no service credentials. Playwright ran one worker on a dedicated loopback port with server reuse disabled. PGlite runs the migrations and seed, both feed datasets, composer isolation, staged attachment cases and discussion tests. The standalone PostgreSQL concurrency smoke test requires a disposable PostgreSQL instance and remains a CI gate. No new migration, hosted configuration or Cloudflare activation is part of this merge.
+
 ## Ice implementation notes
 
 ## M4 community verification
@@ -82,6 +95,30 @@ Read-only dev-m4 queries returned eight communities, one joined and seven discov
 Strict TypeScript and 41 Vitest tests passed. PGlite covered 27 communities with tied names, member counts and creation times. Forward and backward navigation returned matching pages in all three sort orders. The initial Chrome run missed a leave action after switching scopes. Membership controls now wait for hydration before enabling clicks. The browser regression also reloads the empty Joined view after leaving.
 
 All 13 Chrome journeys passed on the final credential-free preview run with one worker and a four-minute per-test timeout. The development health check recovered after a transient Redis failure and a local DNS resolution failure. The local server used the existing process-only Neon DNS fallback for the final signed-out checks.
+
+### M4.5 discussion feeds
+
+The endpoint identity check passed on dev-m4 using the process-only DNS fallback after local DNS failed. Read-only queries returned 30 global posts and five Anime posts for each of Hot, New and Best. No migration or reseed was needed.
+
+Run `src/test/feedCases.ts` through the Vitest database suite. The same cases passed on dev-m4 using connection-local temporary tables and a temporary visibility view in a rolled-back transaction. They cover an empty feed, 65 visible posts over three pages, ties, pins, reverse navigation, malformed and out-of-scope cursors, filtered and removed posts, shadow bans and protected media, tags and bodies.
+
+Strict TypeScript, 41 Vitest tests and 15 Chrome journeys passed. The isolated optimized build passed with an estimated 145,766 gzip bytes for the shared app route. Run `e2e/feed.spec.ts` only on a disposable PGlite preview. It checks mobile sort selection after reload, pinned order, locking, raw response and DOM protection across both feeds and a thread, plus explicit reveal and hide.
+
+### M4.6 post composer
+
+Run `src/test/composerCases.ts` through the database suite. On dev-m4, verify the endpoint and seed first. Use connection-local temporary copies of users, communities, community_members, posts, post_tags and provider_snapshots, check each resolves to the temporary schema and roll back the transaction. This run verified nonmember denial, stale-account rejection, author isolation, locked posts, canonical labels, repeated tags, unknown IDs and tag removal on edit. No persistent rows or schema changes were needed.
+
+Neon exposed a JSON binding issue that PGlite did not reproduce. The driver encoded an already serialized snapshot as a string. Binding as text before casting to JSONB restored the object shape. The repeat check found the expected catalogue match and passed all publication assertions.
+
+Strict TypeScript and all 43 Vitest tests passed. The isolated optimized build and shared route budget check passed at an estimated 145,288 gzip bytes. The isolated Chrome suite passed 15 non-composer journeys. Two new error assertions matched both the form and Next.js route announcer. Scoping them to main content fixed the tests and both composer journeys passed on rerun. They exercise two accounts in one tab, two communities, edit isolation, discard, failed submissions, keyboard tagging, reload, preview and successful publication. The browser suite uses disposable PGlite accounts. Real OAuth and R2 are outside these checks.
+
+### M4.7 media verification in progress
+
+TypeScript and all 46 Vitest cases passed. The two composer and two feed Chrome regressions passed. The isolated optimized build passed at 145,304 estimated gzip bytes for the shared route. An additional disposable preview enabled the image picker and simulated signing and PUT responses. Chrome verified failure recovery, blocked publication during transfer, alt text validity, spoiler handling and removal. The offline suite signs requests with synthetic credentials, simulates object reads and writes, checks the signed headers and rejects invalid types, corrupt bytes, missing descriptions, duplicates, spoilers and oversized batches. Sharp converted a 2400 × 1200 PNG to a 1920 × 960 WebP. Private preview tests cover missing media, staging keys and production denial.
+
+The dev-m4 endpoint matched the configured ID. Run `src/test/attachmentCases.ts` only on disposable tables. Temporary copies of users, communities, posts, uploads, jobs and post_media verified cross-account rejection, spoiler rejection, a single successful claim, expiry, abandoned derivatives, referenced-image protection, retry scheduling and stale lock recovery. The deletion callback only recorded keys in memory. The transaction rolled back. No migration was required.
+
+Live R2 testing remains open. Verify a real signed PUT from the allowed browser origin, converted image delivery, denied access to originals and cleanup of abandoned test objects. See [private development bucket](OPERATIONS.md#m47-private-development-bucket).
 
 ## M2 verification and regression checks
 

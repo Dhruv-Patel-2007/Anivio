@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
+import {
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
+import { validImage, maxBytes } from "@/modules/attachments";
 
 const { mockQ, mockAllow, mockSend, mockGetSignedUrl, mockViewer, mockState } =
   vi.hoisted(() => ({
@@ -31,21 +37,6 @@ vi.mock("@/auth", () => ({
 
 vi.mock("@aws-sdk/s3-request-presigner", () => ({
   getSignedUrl: mockGetSignedUrl,
-}));
-
-vi.mock("@aws-sdk/client-s3", () => ({
-  S3Client: class {
-    send = mockSend;
-  },
-  GetObjectCommand: class {
-    constructor(public input: Record<string, unknown>) {}
-  },
-  PutObjectCommand: class {
-    constructor(public input: Record<string, unknown>) {}
-  },
-  DeleteObjectCommand: class {
-    constructor(public input: Record<string, unknown>) {}
-  },
 }));
 
 import { cleanup, isEnabled, prepare, signUpload } from "@/modules/media";
@@ -84,7 +75,8 @@ function makeForm(entries: [string, string | Blob][]) {
 
 describe("media uploads", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    vi.spyOn(S3Client.prototype, "send").mockImplementation(mockSend);
     Object.assign(process.env, r2Env);
     mockState.redis = {};
     mockAllow.mockResolvedValue(true);
@@ -98,6 +90,8 @@ describe("media uploads", () => {
       if (k in savedEnv) process.env[k] = savedEnv[k];
       else delete process.env[k];
     }
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it("checks required R2 and Redis config dynamically", () => {
@@ -140,7 +134,10 @@ describe("media uploads", () => {
           ContentLength: 512,
         }),
       }),
-      { expiresIn: 180 },
+      {
+        expiresIn: 180,
+        signableHeaders: new Set(["content-type", "content-length"]),
+      },
     );
 
     mockQ.mockClear();
@@ -235,7 +232,7 @@ describe("media uploads", () => {
           ["alt-" + u1, "Cover"],
         ]),
       ),
-    ).rejects.toThrow(/not found/i);
+    ).rejects.toThrow(/unavailable/i);
 
     mockQ.mockResolvedValueOnce([{ id: u1, storage_key: "staging/" + u1 }]);
     mockSend.mockResolvedValueOnce({ ContentLength: 5242881, Body: {} });
@@ -251,6 +248,7 @@ describe("media uploads", () => {
 
     mockQ.mockResolvedValueOnce([{ id: u1, storage_key: "staging/" + u1 }]);
     mockSend.mockResolvedValueOnce({
+      ContentType: "image/png",
       ContentLength: 10,
       Body: { transformToByteArray: async () => new Uint8Array(5242881) },
     });
@@ -266,7 +264,8 @@ describe("media uploads", () => {
 
     mockQ.mockResolvedValueOnce([{ id: u1, storage_key: "staging/" + u1 }]);
     mockSend.mockResolvedValueOnce({
-      ContentLength: 12,
+      ContentType: "image/png",
+      ContentLength: 11,
       Body: {
         transformToByteArray: async () => Buffer.from("<svg></svg>"),
       },
@@ -285,11 +284,12 @@ describe("media uploads", () => {
   it("re-encodes images to WebP, queues orphan sweeps, and commits atomically", async () => {
     const png = await tinyPng();
     mockQ.mockImplementation(async (sql: string) => {
-      if (sql.includes("select * from uploads"))
+      if (sql.includes("select storage_key from uploads"))
         return [{ id: u1, storage_key: "staging/" + u1 }];
       return [];
     });
     mockSend.mockResolvedValueOnce({
+      ContentType: "image/png",
       ContentLength: png.length,
       Body: { transformToByteArray: async () => png },
     });
@@ -307,7 +307,7 @@ describe("media uploads", () => {
       String(sql).includes("insert into jobs"),
     );
     expect(orphanJobCall).toBeTruthy();
-    const publishedKey = JSON.parse(String(orphanJobCall?.[1])).key;
+    const publishedKey = String(orphanJobCall?.[1]);
     expect(publishedKey).toMatch(/^posts\/.+\.webp$/);
     expect(mockSend).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -320,7 +320,9 @@ describe("media uploads", () => {
     );
 
     const run = vi.fn(async (sql: string) => {
-      if (sql.includes("delete from uploads")) return [{ id: u1 }];
+      if (sql.includes("delete from uploads"))
+        return [{ storage_key: "staging/" + u1 }];
+      if (sql.includes("delete from jobs")) return [{ id: u1 }];
       return [];
     });
     await attach(run, postId);
@@ -339,11 +341,11 @@ describe("media uploads", () => {
     );
     expect(run).toHaveBeenCalledWith(
       expect.stringContaining("insert into jobs"),
-      JSON.stringify({ key: "staging/" + u1 }),
+      "staging/" + u1,
     );
 
     const racedRun = vi.fn(async () => []);
-    await expect(attach(racedRun, postId)).rejects.toThrow(/already claimed/i);
+    await expect(attach(racedRun, postId)).rejects.toThrow(/unavailable/i);
   });
 
   it("cleans up valid objects, backs off failures, and skips invalid cleanup keys", async () => {
@@ -354,7 +356,7 @@ describe("media uploads", () => {
     process.env.R2_BUCKET = "anivio-test";
     mockQ.mockResolvedValueOnce([
       { id: "j1", payload: { key: "staging/" + u1 } },
-      { id: "j2", payload: { key: "posts/fail.webp" } },
+      { id: "j2", payload: { key: "posts/" + u2 + ".webp" } },
       { id: "j3", payload: { key: "../evil" } },
       { id: "j4", payload: { key: "staging/../evil" } },
       { id: "j5", payload: { key: "posts/nested/file.webp" } },
@@ -428,6 +430,101 @@ describe("media uploads", () => {
     expect(await ok.json()).toEqual({
       id: expect.any(String),
       url: "https://r2.example.test/signed",
+    });
+  });
+
+  it("private preview rejects staging keys, missing rows and production access", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("R2_PUBLIC_URL", "");
+    const { previewImage } = await import("@/modules/media");
+    const id = crypto.randomUUID();
+    const send = mockSend.mockImplementation(async () => ({
+      ContentType: "image/webp",
+      ContentLength: 123,
+      Body: { transformToWebStream: () => new ReadableStream() },
+    }));
+    mockQ
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ storage_key: "staging/" + id }])
+      .mockResolvedValueOnce([{ storage_key: "posts/" + id + ".webp" }]);
+    expect(await previewImage(id)).toBeNull();
+    expect(await previewImage(id)).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+    expect(await previewImage(id)).toBeInstanceOf(ReadableStream);
+    vi.stubEnv("NODE_ENV", "production");
+    expect(await previewImage(id)).toBeNull();
+    expect(send).toHaveBeenCalledTimes(1);
+    vi.stubEnv("NODE_ENV", "test");
+  });
+
+  it("presigned PUT binds length, media type, object and expiry offline", async () => {
+    const { signUpload } = await import("@/modules/media");
+    for (const size of [0, -1, 0.5, maxBytes + 1])
+      expect(validImage("image/png", size)).toBe(false);
+    expect(validImage("image/png", maxBytes)).toBe(true);
+    await expect(signUpload("owner", "image/svg+xml", 10)).rejects.toThrow();
+    const signer = await vi.importActual<
+      typeof import("@aws-sdk/s3-request-presigner")
+    >("@aws-sdk/s3-request-presigner");
+    mockGetSignedUrl.mockImplementationOnce(signer.getSignedUrl);
+    const { url, id } = await signUpload("owner", "image/png", 123);
+    const { pathname, searchParams } = new URL(url);
+    expect(pathname.endsWith("/staging/" + id)).toBe(true);
+    expect(searchParams.get("X-Amz-Expires")).toBe("180");
+    expect(searchParams.get("X-Amz-SignedHeaders")?.split(";")).toEqual(
+      expect.arrayContaining(["content-length", "content-type"]),
+    );
+  });
+  it("prepare rejects invalid attachments and converts verified bytes to a bounded WebP", async () => {
+    const { prepare } = await import("@/modules/media");
+    const id = crypto.randomUUID();
+    const form = new FormData();
+    form.append("upload", id);
+    const alt = "alt-" + id;
+    form.set(alt, "   ");
+    await expect(prepare("owner", form)).rejects.toThrow();
+    form.set(alt, "x".repeat(501));
+    await expect(prepare("owner", form)).rejects.toThrow();
+    form.set(alt, "A banner");
+    form.append("upload", id);
+    await expect(prepare("owner", form)).rejects.toThrow();
+    form.set("upload", id);
+    form.set("spoiler", "on");
+    await expect(prepare("owner", form)).rejects.toThrow();
+    form.delete("spoiler");
+    const tooMany = new FormData();
+    for (let i = 0; i < 5; i++) tooMany.append("upload", crypto.randomUUID());
+    await expect(prepare("owner", tooMany)).rejects.toThrow();
+    const png = await sharp({
+      create: { width: 2400, height: 1200, channels: 3, background: "white" },
+    })
+      .png()
+      .toBuffer();
+    let type = "image/jpeg",
+      data = png,
+      output: Buffer | undefined;
+    mockQ.mockResolvedValue([{ storage_key: "staging/" + id }]);
+    mockSend.mockImplementation(async (command) => {
+      if (command instanceof GetObjectCommand)
+        return {
+          ContentType: type,
+          ContentLength: data.length,
+          Body: { transformToByteArray: async () => data },
+        };
+      if (command instanceof PutObjectCommand)
+        output = command.input.Body as Buffer;
+      return {};
+    });
+    await expect(prepare("owner", form)).rejects.toThrow();
+    type = "image/png";
+    data = Buffer.from("not an image");
+    await expect(prepare("owner", form)).rejects.toThrow();
+    data = png;
+    await prepare("owner", form);
+    expect(await sharp(output).metadata()).toMatchObject({
+      format: "webp",
+      width: 1920,
+      height: 960,
     });
   });
 });

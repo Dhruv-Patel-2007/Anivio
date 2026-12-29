@@ -77,17 +77,23 @@ The public directory and the Communities tab of search share a results view. Sea
 
 - **`FR-010` (Community Creation - P0)** — After 72 hours, signed-in users can create up to two communities per rolling seven days with a unique slug (`^[a-z0-9-]+$`, 3–24 chars), display name and description. The creator becomes the owner. Before 72 hours, show the age requirement, community directory and a posting shortcut for c/anime members. The age rule applies only to creating communities.
 - **`FR-011` (Community Feed - P0)**: Route `/c/[slug]` displaying community header, rules sidebar, sort tabs (`Hot`, `New`, `Best`), and keyset-paginated post feed.
+
+  Both community pages and `/feed` put pins first. Hot balances votes and age, New follows publication time and Best rewards high approval backed by more votes. A valid URL sort overrides the saved preference, which defaults to Hot. Changing sort returns to page one. Readers can move both ways in groups of 30. Expired, hidden or unrelated anchors return the first page with a notice. Titles remain public, so keep spoilers in the marked body. Readers can reveal and hide that text on the card or thread.
 - **`FR-012` (Membership Management - P0)** — Joining and leaving affect only the signed-in member. Repeating an action preserves the correct count. Show the expected state immediately and restore the previous state if the request fails. Owners may appoint or demote existing moderators and members in their own community. An owner cannot change their own role or assign ownership. Only ordinary members can leave through the membership control. Moderators must first return to member status.
 
 ### 2.5 Posts & Rich-Text Editor
 - **`FR-013` (Post Creation - P0)**: Rich-text posting via Tiptap. Title: 3–300 chars. Structured JSON document (max 50KB). Supports inline anime entity tags, spoiler flag, and up to 4 image attachments. PostgreSQL generates the search vector on write.
+
+  Preview the title, formatting, selected anime and spoiler notice without publishing. Restore title, body and spoiler choice on reload in the same tab. Separate drafts by account, community and edit target. Restore a draft only if its server version still matches. Clear the matching draft after confirmed publication or explicit discard. Warn if storage fails. Attachments must be selected again after recovery.
 - **`FR-014` (Post Editing Window - P0)**: Authors can edit title, content, and tags within 24 hours of creation. Moderators can edit or lock posts at any time. Sets `edited_at` timestamp and displays `(edited)` badge.
 - **`FR-015` (Media Uploads via Cloudflare R2 - P1)**: Presigned direct upload URL via `/api/upload/sign`. Max 5MB per file, limited to `image/webp`, `image/jpeg`, `image/png`. Max 4 images per post. Mandatory `alt_text`.
+
+  New non-spoiler posts accept up to four static images. Each description must contain 1–500 characters after trimming. Publishing waits for uploads to finish. Remove images before marking a post as a spoiler. Unclaimed uploads expire after 24 hours.
 - **`FR-016` (Post Card & Placeholders - P0)**: Post cards display community, author, timestamp, title, excerpt, tags, vote controls, and comment count. Removed posts render placeholder preserving descendant comment tree.
-- **`FR-017` (Restricted Tiptap Schema - P0)**: Allowed nodes: Document, Paragraph, Headings (levels 2-3), Lists, Blockquote, CodeBlock, AnimeTagNode. Allowed marks: Bold, Italic, Strike, Code, Link (http/https), SpoilerMark. Raw HTML and embedded video are strictly prohibited.
+- **`FR-017` (Restricted Tiptap Schema - P0)**: Allow paragraphs, headings at levels 2–3, lists, quotes, text, hard breaks, code blocks and anime tags. M4.6 supports bold, italic, strike and inline code marks. Rich links and inline spoiler marks remain outside the current editor. Use the whole-post spoiler checkbox. Reject raw HTML nodes and embedded video.
 
 ### 2.6 Anime Entity Tagging & Hover Cards (The Core USP)
-- **`FR-018` (Tag Insertion - P1)**: Typing `@` in editor opens combobox querying `/api/search/anime`. Inserts `AnimeTagNode` with attributes `entityType: 'anime'`, `entityId: malId`, and `label: title`. Validated on save; unresolvable tags downgrade to plain text.
+- **`FR-018` (Tag Insertion - P1)**: Typing `@` in editor opens combobox querying `/api/search/anime`. Inserts an `animeTag` node with an integer MAL ID and a preview label. The server verifies each MAL ID and resolves its display label. If verification fails, keep the draft and ask the author to check the tag.
 - **`FR-019` (Inline Tag Pill - P1)**: Renders as pill button with 20px thumbnail, show title, and subtle cyan border. Behaves as an accessible button opening `AnimeHoverCard`.
 - **`FR-020` (Anime Hover Card - P1)**: Floating card displaying poster, score, genres, synopsis excerpt, and one-tap `WatchlistControl`. Viewport-aware positioning. Dismissible with `Escape`.
 
@@ -221,24 +227,28 @@ sequenceDiagram
     actor Author as Registered User
     participant Editor as PostEditor (Tiptap)
     participant Storage as Cloudflare R2
-    participant Action as createPost Server Action
+    participant Action as publishPost Server Action
     participant Zod as Zod Validator
     participant DB as PostgreSQL (Neon)
     participant Queue as Background Job Queue
 
     Author->>Editor: Drafts post, types @Frieren
-    Editor->>Editor: Selects anime from combobox; inserts TagNode
+    Editor->>Editor: Insert selected animeTag at the cursor
     alt Has Image Attachments
         Author->>Editor: Selects up to 4 images
         Editor->>Action: POST /api/upload/sign
         Action-->>Editor: Presigned R2 PUT URLs
-        Editor->>Storage: Direct PUT image bytes (WebP)
+        Editor->>Storage: PUT original JPEG, PNG or WebP into private staging
         Storage-->>Editor: 200 OK (ETags & Keys)
     end
     Author->>Editor: Clicks "Publish Post"
-    Editor->>Action: Call createPost(payload)
+    Editor->>Action: Call publishPost(formData)
+    Action->>Action: Compare expected account with session
     Action->>Zod: Validate structured document JSON & metadata
     Zod-->>Action: Validated clean payload
+    opt Has attachments
+        Action->>Storage: Fetch owned originals and write validated WebP derivatives
+    end
     Action->>DB: BEGIN TRANSACTION
     Action->>DB: Verify membership in community
     Action->>DB: Insert row into `posts`
@@ -246,7 +256,8 @@ sequenceDiagram
     Action->>DB: Insert rows into `post_media`
     Action->>DB: COMMIT TRANSACTION
     DB->>DB: Generate search vector
-    Action-->>Editor: Return { success: true, postId: uuid }
+    Action-->>Editor: Return post URL
+    Editor->>Editor: Clear matching draft
     Editor-->>Author: Redirect to /c/[slug]/p/[postId]
 ```
 

@@ -1,5 +1,7 @@
 # Anivio — Next Tasks Checklist for Rohit (Hosted Staging & M9 Launch)
 
+> **Current sequence** — Review the [local integration](docs/DEVELOPMENT.md#m4-branch-integration) before publishing. Run the PostgreSQL concurrency smoke test on a disposable database. Keep Cloudflare R2, backup provisioning and live upload checks deferred. The historical checklist below describes hosted requirements and does not replace existing local configuration.
+
 > **Date:** 28 December 2026  
 > **Baseline:** `origin/main` @ `23259c6` (all local milestones **M0–M8 + M9 local launch polish** complete; `62/62` Vitest + `21/21` Playwright E2E passing).  
 > **Companion doc:** See [DONE_SO_FAR.md](DONE_SO_FAR.md) for everything already built and verified.
@@ -8,9 +10,9 @@
 
 ---
 
-## 1. Current `pnpm preflight` Gaps (Names Only)
+## 1. Hosted configuration checklist
 
-`AUTH_SECRET` is already configured locally for preview. These **15 hosted variables** still need real staging/production values (see [scripts/environment.mjs](scripts/environment.mjs) and [.env.example](.env.example)):
+Validate the following hosted settings separately for each environment. Keep the local dev-m4 configuration intact and use a distinct `AUTH_SECRET` for each deployment.
 
 - `DATABASE_URL` (Neon pooled PostgreSQL connection string with TLS)
 - `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`
