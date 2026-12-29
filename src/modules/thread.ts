@@ -37,4 +37,5 @@ left join lateral (
   select username,author_id,score,is_spoiler,content
   from visible_comments where id=c.id and post_id=$1 limit 1
 ) v on true
-order by c.created_at,c.id`;
+-- Siblings keep the branch cursor order. A same-time reply must follow its parent.
+order by c.created_at,c.depth,c.id`;

@@ -68,6 +68,26 @@ describe("M5-M6 discussion and tracking invariants", () => {
       expect(
         replies.filter((r) => r.is_spoiler && r.body === null),
       ).toHaveLength(499);
+
+      // Force a timestamp tie with the child's UUID sorting before the parent.
+      const parent = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+      const child = "00000000-0000-4000-8000-000000000001";
+      for (const [id, parentId] of [
+        [parent, replies[0].id],
+        [child, parent],
+      ]) {
+        await db.query(
+          `insert into comments(id,post_id,author_id,parent_id,path,depth,content,created_at)
+           select $1,post_id,author_id,id,path || nextval('comment_path_seq')::text::ltree,
+                  depth+1,'Tied reply',timestamptz '2030-01-01 00:00:00+00'
+           from comments where id=$2`,
+          [id, parentId],
+        );
+      }
+      expect((await read(replies[0].id, 0)).map((r) => r.id)).toEqual([
+        parent,
+        child,
+      ]);
     } finally {
       await db.close();
     }
