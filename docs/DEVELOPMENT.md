@@ -3,6 +3,27 @@
 > **Single Source of Truth (SSOT) for Milestones, Task Checklists, Git Workflow & Release History**  
 > Status: Implementation in progress · 16 December 2026
 
+## M8 thread performance and recovery
+
+**Release status remains open.** A local simulation with 200 readers had zero errors after optimization, but thread p95 exceeded 400 ms. A hosted k6 run and a server processing trace are still required.
+
+The benchmark used a disposable optimized Next.js copy bound to loopback with PGlite fixtures and no hosted services. One post had 1,000 roots. A second had one root and 999 direct replies. Each warm result below uses 20 signed-out requests per shape after a warm-up. Times measure HTTP time to first byte, including queueing. Sizes are uncompressed response bytes. The first cold request on the final run took 2.74 seconds including local database initialization.
+
+| Shape | Initial p95 | Final p95 | Final p95, four readers | Response bytes before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Flat | 64 ms | 38 ms | 104 ms | 286,694 → 46,326 |
+| Wide | 477 ms | 31 ms | 93 ms | 5,283,960 → 47,148 |
+
+The initial wide response rendered all 1,000 comments. The [shared query](../src/modules/thread.ts) now returns the root and 50 replies. Chrome followed the continuation to 50 distinct replies. The [database tests](../src/test/discussion.test.ts) walk all 999 replies with tied timestamps, retain spoiler protection and check depth-eight navigation. An intermediate query plan materialized 2,000 visible rows repeatedly. Looking up visible rows by ID reduced the sampled wide query from 54.7 to 2.6 ms.
+
+**Load simulation.** With k6 unavailable locally, a Node client ran 200 concurrent loops for 30 seconds, alternating Feed and the wide thread and allowing outstanding loops to finish. Early runs had connection resets. The final run completed 1,043 responses per route with zero failures. Feed p95 was 5,404 ms and thread p95 was 3,805 ms. The client and server shared a machine and the database ran in process. Profile queueing, rendering and PostgreSQL separately before making capacity claims. Keep the [load thresholds](../scripts/load.js) unchanged.
+
+**Mobile sample.** Chrome at 390 × 844, device scale 2, 4× CPU throttling, 100 ms latency and 9 Mbps download measured 876 ms thread LCP. Discover measured 2,724 and 3,612 ms and Feed 2,716 and 1,564 ms. CLS stayed below 0.001 and no horizontal overflow appeared. External requests were blocked. The missing-artwork placeholder was the largest Discover paint on the repeat run. Verify with representative artwork on isolated staging before signing off the 2.5-second target.
+
+**Local recovery drill.** The [snapshot test](../src/test/recovery.test.ts) restored a fresh PGlite database from synthetic data after changing and closing the source. The nested reply, spoiler masking, watchlist ownership and 30-post count after reseeding survived. Encrypted PostgreSQL restore, hosted scheduling and object storage recovery remain separate checks.
+
+**Regression checks.** All 71 Vitest tests and 24 Chrome journeys passed. The browser run used a 240-second allowance per test in a credential-free copy. Strict TypeScript, formatting, syntax checks and the unmodified release build passed with a 145,424-byte shared route gzip estimate.
+
 ## M8 accessibility and responsive layout
 
 Chrome reproduced a compact menu that stayed open after Escape. Escape now closes it and returns focus to the trigger. Tab out closes the disclosure without moving focus back. The current page is marked in the menu and highlighted in the bottom navigation. The composer wraps formatting buttons, exposes Heading and Quote toggle state and keeps the spoiler label easy to activate.

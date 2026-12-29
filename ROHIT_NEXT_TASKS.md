@@ -7,6 +7,8 @@
 - [x] Local daily maintenance rejects unauthenticated GET and POST with 403 and no-store.
 - [x] [Daily cleanup](docs/DEVELOPMENT.md#isolated-daily-maintenance) passed twice with disposable data and simulated storage and metadata.
 - [x] [M8 Chrome audit](docs/DEVELOPMENT.md#m8-accessibility-and-responsive-layout) covered keyboard navigation, toolbar reflow and 200% site zoom.
+- [x] [M8 local performance and recovery](docs/DEVELOPMENT.md#m8-thread-performance-and-recovery) verified wide and flat discussions plus synthetic snapshot restore.
+- [ ] Profile the 200-reader latency miss and slow mobile Discover paint. Repeat on isolated infrastructure only within budget. Keep hosted restore pending.
 - [ ] Check the same journeys with a screen reader and physical touch device. Record device, browser, screen reader and any unexpected focus or announcement behavior.
 - [ ] Test hosted scheduling and staging telemetry separately when staging is available.
 

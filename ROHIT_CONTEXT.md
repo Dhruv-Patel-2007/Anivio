@@ -61,7 +61,7 @@ pnpm exec playwright test --workers=1 --timeout=240000
 | M4.7 · Media (deferred) | Configure an isolated R2 bucket. Test signed uploads, file and alt-text rejection, ownership, publishing and abandoned upload cleanup. |
 | M8 · Daily maintenance | Development Sentry delivery is confirmed. [Isolated cleanup](docs/DEVELOPMENT.md#isolated-daily-maintenance) passed twice. Hosted scheduling remains pending. |
 | M8 · Accessibility | [Compact navigation and composer fixes](docs/DEVELOPMENT.md#m8-accessibility-and-responsive-layout) verified in Chrome. Screen-reader and touch-device checks remain open. |
-| M5–M6 · Discussion and tracking | Stress-test 1,000-comment threads, depth limits, concurrent votes and episode-thread creation. Verify mobile anime previews and private progress across accounts. |
+| M5–M6 · Discussion and tracking | [Local 1,000-comment tests](docs/DEVELOPMENT.md#m8-thread-performance-and-recovery) and snapshot recovery passed functional checks. The 200-reader p95 missed budget. Follow up on concurrency and episode creation. Verify mobile anime previews and private progress across accounts. |
 | M7–M8 · Safety and hardening | Verify report thresholds, moderation visibility, limits, notifications, hosted scheduling and staging monitoring. Finish staging OAuth, provider rights and fallback decisions, manual accessibility, performance and policy checks. |
 | M9 · Beta | Verify backup restoration and rollback, configure hosting and domain, review starter content and run the planned 50-person beta. |
 

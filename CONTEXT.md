@@ -52,7 +52,7 @@ Work through these checks in milestone order. Record the date, environment and r
 - [x] **M4.7 offline** — Tested signing, WebP conversion, ownership, expiry, retry and cleanup with simulated storage.
 - [x] **M4.8 local** — Retained shared edit permissions, HTTP 404 handling, lock and pin controls and spoiler protections.
 - [x] **M4.9** — PR #5 merged after CI passed, including PostgreSQL concurrency.
-- [ ] **M5–M6** — Exercise a 1,000-comment conversation under load, concurrent votes and episode creation. Test saving a tagged anime on mobile and tracking a show with an unknown episode count.
+- [ ] **M5–M6** — Resolve the [200-reader latency miss](docs/DEVELOPMENT.md#m8-thread-performance-and-recovery) and verify concurrent votes and episode creation. Test saving a tagged anime on mobile and tracking a show with an unknown episode count.
 - [ ] **M7–M8** — Verify moderator boundaries, new-account limits, Redis failure behavior, notifications, hosted scheduling and staging Sentry delivery. Complete accessibility, performance and policy reviews.
 - [ ] **M9** — Verify deployment rollback and restore an encrypted backup into an isolated database. Confirm the production domain, review starter content and complete the planned 50-person beta before wider release.
 

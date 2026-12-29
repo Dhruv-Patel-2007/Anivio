@@ -1,6 +1,6 @@
 # Anivio — Completed Work Handover (`main` @ `23259c6`)
 
-> **Current update** — PR #5 merged into main at `e5479e0`. [Development Sentry delivery](docs/DEVELOPMENT.md#development-monitoring-verification) was confirmed in the dashboard. [Daily maintenance](docs/DEVELOPMENT.md#isolated-daily-maintenance) passed two isolated runs. The [M8 accessibility audit](docs/DEVELOPMENT.md#m8-accessibility-and-responsive-layout) covers menu focus, formatting controls and 200% zoom. The original results below describe the earlier baseline.
+> **Current update** — PR #5 merged into main at `e5479e0`. [Development Sentry delivery](docs/DEVELOPMENT.md#development-monitoring-verification) was confirmed in the dashboard. [Daily maintenance](docs/DEVELOPMENT.md#isolated-daily-maintenance) passed two isolated runs. The [M8 accessibility audit](docs/DEVELOPMENT.md#m8-accessibility-and-responsive-layout) covers menu focus, formatting controls and 200% zoom. The [thread and recovery record](docs/DEVELOPMENT.md#m8-thread-performance-and-recovery) includes the outstanding load target. The original results below describe the earlier baseline.
 
 > **Date:** 28 December 2026  
 > **Prepared for:** Rohit  

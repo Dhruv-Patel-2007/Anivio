@@ -116,6 +116,12 @@ Use a dedicated release operator account. After OAuth onboarding, verify its use
 
 ---
 
+## Local performance and recovery checks
+
+Run `pnpm test src/test/discussion.test.ts src/test/recovery.test.ts` using the built-in disposable PGlite fixtures. No database URL or credentials are needed. See the [local measurements](DEVELOPMENT.md#m8-thread-performance-and-recovery) for limits and workload details. The snapshot test never reads a hosted database or writes a backup file.
+
+For staging only, verify the target is disposable, seeded and within the service budget before starting [k6](../scripts/load.js). The script rejects redirects, non-200 responses and missing page headings. Keep the 200-reader p95 gate open until both the HTTP results and server traces pass. Never run the workload against production or a shared free-tier database.
+
 ## 2. Quality Assurance & Testing Plan
 
 The current Vitest suite checks migrations and repeatable seeding on PGlite, Wilson ordering, duplicate votes, depth constraints and restricted editor input. Playwright covers onboarding, saving, posting, anime previews, replies, independent reports, moderation and episode reuse. The broader suite below is a release target.
