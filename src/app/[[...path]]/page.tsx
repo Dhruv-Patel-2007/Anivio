@@ -101,9 +101,11 @@ const policies: Record<string, string> = {
     "Share only content you have permission to publish. Follow community rules. Moderators may remove material that breaks these rules.",
 };
 export default async function Page(props: Params) {
-  // Resolve missing profiles, shows, episode numbers and edit guards before committing HTTP 200.
+  // Send Discover's hero and posters in the first HTML. The slower trending
+  // discussions have their own boundary. Resolve route guards before HTTP 200.
   const path = (await props.params).path || [];
   if (
+    path.length === 0 ||
     ["u", "anime", "mod"].includes(path[0] ?? "") ||
     (path[0] === "c" && ["submit", "p"].includes(path[2] ?? ""))
   )
