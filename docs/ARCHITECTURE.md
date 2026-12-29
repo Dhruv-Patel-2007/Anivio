@@ -86,7 +86,7 @@ flowchart TD
 | **Metadata Engine**| Tenrai API v1| REST v1 | Primary anime discovery provider; MAL ID compatible | Jikan v4 (discontinued, aggressive 429 bans) |
 | **Metadata Backup**| PostgreSQL | 16+ | Last successful normalized response | Custom scraping (fragile, violates Terms of Service) |
 | **Validation** | Zod | `3.23.x` | Shared schemas validating form inputs and Server Action payloads| Yup, Joi |
-| **Post Editor** | Tiptap | `2.x` | Headless rich-text editor with restricted schema & custom tag node | Draft.js, Quill, raw Markdown textarea |
+| **Post Editor** | Tiptap | `3.x` | Headless rich-text editor with restricted schema & custom tag node | Draft.js, Quill, raw Markdown textarea |
 | **Unit Testing** | Vitest | `2.x` | Unit tests for ranking math, path construction, Zod schemas | Jest (slower, complex ESM/TypeScript configuration) |
 | **E2E Testing** | Playwright | `1.48.x` | Browser testing for 4 critical user journeys across preview DB | Cypress |
 | **Monitoring** | Sentry | `8.x` | Real-time crash reporting and performance telemetry | Unmonitored production logs |
@@ -148,7 +148,7 @@ flowchart TD
 To guarantee our performance budget (**First-load JS < 180 KB compressed**), Anivio enforces a **Server-First Component Policy**:
 - **Default**: Every component is a React Server Component (RSC), shipping 0 KB of client JavaScript.
 - **Client Islands (`'use client'`)**: Examples of interactive components within the route budget:
-  1. `PostEditor.tsx`: Tiptap rich-text state and media dropzone.
+  1. `LazyEditor.tsx` loads `Editor.tsx` for composing, previewing and restoring tab-local drafts. `Document.tsx` renders both preview and discussion content.
   2. `VoteControl.tsx`: Immediate optimistic upvote/downvote feedback.
   3. `CommentComposer.tsx`: Controlled reply input and optimistic insert.
   4. `CommentNode.tsx`: Collapse/expand subtree toggle and inline reply form.
@@ -222,6 +222,7 @@ During source analysis of the two initial planning documents, four critical cont
 - **Status**: `LOCKED`
 - **Context**: Need rich text with inline anime entity tagging while eliminating XSS vectors.
 - **Decision**: Headless Tiptap editor serialized strictly to JSON conforming to an allowlist of nodes and marks.
+- **M4.6 boundary** — The browser stores drafts under a key containing the viewer, community and post ID or new-post marker. Restore requires the latest author post ID in the community for new drafts or the post timestamp for edits. A stale or unversioned record is discarded so an older spoiler cannot reappear in a new composer. An inline anime node carries a MAL ID and a preview label. The server validates structure with `parseDoc`, resolves labels independently and writes the post through `storePost`. Browser storage is local convenience only. Server authorization always uses the session.
 - **Consequences**: Eliminates raw HTML injection; tags render server-side as static accessible cards.
 
 ### ADR-009: Media Storage on Cloudflare R2

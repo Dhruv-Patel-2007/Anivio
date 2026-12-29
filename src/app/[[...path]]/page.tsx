@@ -1,3 +1,4 @@
+import { feedPage, feedSort, sorts, type FeedScope } from "@/modules/feed";
 import { positive, pageOf, MAX_INTEGER } from "@/modules/metadata/episodes";
 import { episodePage } from "@/modules/metadata";
 import { Suspense } from "react";
@@ -16,12 +17,6 @@ import { catalog, Show, seasonOptions } from "@/modules/metadata";
 import { act } from "@/modules/actions";
 import { canCreateCommunity } from "@/modules/community";
 import { canEditPost, isUuid } from "@/modules/controls";
-import {
-  feedPage,
-  feedSorts,
-  normalizeFeedSort,
-  excerpt,
-} from "@/modules/feed";
 import { CreateCommunity } from "@/components/CreateCommunity";
 import {
   CommunityDirectory,
@@ -54,7 +49,6 @@ import {
 } from "lucide-react";
 import { Document } from "@/components/Document";
 import { isEnabled } from "@/modules/media";
-import Upload from "@/components/Upload";
 import Editor from "@/components/LazyEditor";
 export const dynamic = "force-dynamic";
 type Params = {
@@ -132,7 +126,7 @@ async function PageContent({ params, searchParams }: Params) {
     uid = me?.id,
     jar = await cookies(),
     prefSortRaw = jar.get("pref_sort")?.value,
-    prefSort = normalizeFeedSort(prefSortRaw),
+    prefSort = feedSort(prefSortRaw),
     prefView = jar.get("pref_view")?.value === "grid" ? "grid" : "list",
     profile = me?.username
       ? "/u/" + me.username
@@ -267,20 +261,27 @@ async function PageContent({ params, searchParams }: Params) {
         </details>
       </>
     );
-  const posts = async (
-    where = "true",
-    args: any[] = [],
-    limit = 30,
-    community?: Row,
-  ) => {
-    const activeSort = normalizeFeedSort(s.sort, prefSort);
-    const { rows, nextCursor, staleCursor } = await feedPage(q, {
-      where,
-      args,
-      sort: activeSort,
-      after: s.after,
-      limit,
-    });
+  const activeSort = feedSort(s.sort, prefSort);
+  const posts = async (scope: FeedScope) => {
+    const community =
+      scope.kind === "community"
+        ? communities.find((x) => x.id === scope.id)
+        : undefined;
+    const { rows, previous, next, restart } = await feedPage(
+      q,
+      scope,
+      activeSort,
+      s,
+    );
+    function pageLink(boundary: Record<string, string> = {}) {
+      const params = new URLSearchParams(s);
+      params.delete("after");
+      params.delete("before");
+      params.set("sort", activeSort);
+      for (const [key, value] of Object.entries(boundary))
+        params.set(key, value);
+      return url + "?" + params;
+    }
     if (!rows.length)
       return community ? (
         <p>
@@ -305,7 +306,7 @@ async function PageContent({ params, searchParams }: Params) {
     const missing = ids.filter((id) => !shows.some((a) => a.id === id));
     if (missing.length) {
       const snapshots = await q(
-        "select distinct on (obj->>'id') obj from provider_snapshots,jsonb_array_elements(payload->'items') obj where obj->>'id' in (select jsonb_array_elements_text($1::jsonb)) order by obj->>'id',fetched_at desc",
+        "select distinct on (obj->>'id') obj from provider_snapshots,jsonb_array_elements(payload->'items') obj where obj->>'id' in (select jsonb_array_elements_text($1::text::jsonb)) order by obj->>'id',fetched_at desc",
         JSON.stringify(missing),
       );
       shows.push(...snapshots.map((r) => r.obj));
@@ -336,10 +337,7 @@ async function PageContent({ params, searchParams }: Params) {
                       ? p.content
                       : {
                           type: "text",
-                          text:
-                            dest === url
-                              ? p.content_text
-                              : excerpt(p.content_text),
+                          text: dest === url ? p.content_text : p.content_text,
                         }
                   }
                   render={(text) =>
@@ -367,9 +365,11 @@ async function PageContent({ params, searchParams }: Params) {
               height={m.height}
               alt={m.alt_text}
               src={
-                (process.env.R2_PUBLIC_URL || "").replace(/\/+$/, "") +
-                "/" +
-                m.storage_key
+                process.env.R2_PUBLIC_URL
+                  ? process.env.R2_PUBLIC_URL.replace(/\/+$/, "") +
+                    "/" +
+                    m.storage_key
+                  : "/api/media?id=" + m.id
               }
             />
           ))}
@@ -391,19 +391,25 @@ async function PageContent({ params, searchParams }: Params) {
     });
     return (
       <>
-        {staleCursor && (
+        {restart && (
           <p role="status">
             That page link is outdated — showing the latest discussions.
           </p>
         )}
         {cards}
-        {nextCursor && (
-          <a
-            className="row"
-            href={link({ sort: activeSort, after: nextCursor })}
-          >
-            Next discussions →
-          </a>
+        {(previous || next) && (
+          <nav className="line" aria-label="Discussion pages">
+            {previous && (
+              <a rel="prev" href={pageLink({ before: previous })}>
+                ← Previous discussions
+              </a>
+            )}
+            {next && (
+              <a rel="next" href={pageLink({ after: next })}>
+                Next discussions →
+              </a>
+            )}
+          </nav>
         )}
       </>
     );
@@ -434,7 +440,7 @@ async function PageContent({ params, searchParams }: Params) {
       id,
     );
     if (!raw || (section === "c" && raw.slug !== key)) notFound();
-    const [p] = await q("select * from visible_posts where id=$1", id);
+    const [p] = await q("select locked from visible_posts where id=$1", id);
     let branch = isUuid(s.branch || "") ? s.branch : null;
     if (branch) {
       const [found] = await q(
@@ -506,7 +512,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
     }
     return (
       <div className="reading">
-        {p ? await posts("id=$1", [id]) : <p>[Removed]</p>}
+        {p ? await posts({ kind: "post", id }) : <p>[Removed]</p>}
         {p && !p.locked && reply(id)}
         <h2>Conversation</h2>
         {branch && <a href={url}>← Full discussion</a>}
@@ -518,12 +524,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
     );
   }
   async function Discussions({ showId }: { showId?: number }) {
-    return showId
-      ? posts(
-          "id in (select post_id from post_tags where entity_id=$1) or linked_mal_id=$1",
-          [showId],
-        )
-      : posts("true", [], 2);
+    return posts(showId ? { kind: "anime", id: showId } : { kind: "trending" });
   }
   async function render() {
     if (section === "auth") {
@@ -825,71 +826,50 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
           ? new Date(p.edited_at || p.created_at).toISOString()
           : String(latest?.id || "none");
         return (
-          <form className="stack reading" action={act}>
-            <h1>
-              {p ? "Edit" : "New"} post · {c.name}
-            </h1>
-            {hidden(p ? "edit" : "post", p?.id)}
-            <input type="hidden" name="slug" value={key} />
-            <input
-              name="title"
-              placeholder="Post title"
-              required
-              minLength={3}
-              maxLength={300}
-              defaultValue={p?.title}
-            />
-            <Editor
-              slug={uid + ":" + key + ":" + (p?.id || "new")}
-              version={draftVersion}
-              initial={p?.content}
-              shows={(await catalog("season/now")).items}
-            />
-            {isEnabled() && !p && (
-              <>
-                <Upload />
-                <small>
-                  Image attachments are available on non-spoiler posts only.
-                </small>
-              </>
-            )}
-            <label>
-              <input
-                type="checkbox"
-                name="spoiler"
-                defaultChecked={p?.is_spoiler}
-              />{" "}
-              Contains spoilers
-            </label>
-            <button className="primary">Publish</button>
-          </form>
+          <Editor
+            key={uid + ":" + key + ":" + (p?.id || "new") + ":" + draftVersion}
+            version={draftVersion}
+            viewer={uid}
+            slug={key}
+            community={c.name}
+            edit={p?.id || ""}
+            initial={p?.content?.type ? p.content : undefined}
+            initialText={p?.content_text || ""}
+            initialTitle={p?.title || ""}
+            initialSpoiler={!!p?.is_spoiler}
+            uploads={isEnabled() && !p}
+            shows={(await catalog("season/now")).items.map(({ id, title }) => ({
+              id,
+              title,
+            }))}
+          />
         );
       }
       return (
         <div className="columns">
           <div>
             <h1>{c?.name || "Discussions"}</h1>
-            <div className="line" role="navigation" aria-label="Feed sort">
-              {feedSorts.map((t) => {
-                const active = normalizeFeedSort(s.sort, prefSort) === t;
-                return (
-                  <a
-                    className={active ? "active" : ""}
-                    aria-current={active ? "page" : undefined}
-                    key={t}
-                    href={"?sort=" + t}
-                  >
-                    {t}
-                  </a>
-                );
-              })}
-            </div>
-            {await posts(
-              c ? "community_id=$1" : "true",
-              c ? [c.id] : [],
-              30,
-              c,
-            )}
+            <nav aria-label="Feed sort" className="line">
+              {sorts.map((t) => (
+                <a
+                  key={t}
+                  href={"?sort=" + t}
+                  aria-current={activeSort === t ? "page" : undefined}
+                  className={activeSort === t ? "active" : ""}
+                >
+                  {t}
+                </a>
+              ))}
+            </nav>
+            <small>
+              {activeSort === "Hot"
+                ? "Recent activity ranked by votes and post age."
+                : activeSort === "Best"
+                  ? "Highest approval, weighted by vote count."
+                  : "Most recently published first."}{" "}
+              Pinned posts appear first.
+            </small>
+            {await posts(c ? { kind: "community", id: c.id } : { kind: "all" })}
           </div>
           <aside>
             {c && (
@@ -995,7 +975,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
             </div>
           )}
           <h2>Posts</h2>
-          {await posts("author_id=$1", [u.id])}
+          {await posts({ kind: "author", id: u.id })}
           <h2>Comments</h2>
           {await comments("author_id=$1", u.id)}
         </>
@@ -1242,10 +1222,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
         )}
         {search && <SearchTabs query={query} active={s.tab || "Anime"} />}
         {search && s.tab === "Posts" ? (
-          await posts(
-            "not is_spoiler and (search @@ plainto_tsquery('english',$1) or title % $1)",
-            [query],
-          )
+          await posts({ kind: "search", query })
         ) : search && s.tab === "Comments" ? (
           await comments(
             "not is_spoiler and strpos(lower(content),lower($1))>0",
@@ -1380,7 +1357,7 @@ left join visible_comments v on v.id=c.id order by c.created_at,c.path`,
   async function comments(where: string, arg: string) {
     return (
       await q(
-        "select * from visible_comments where " +
+        "select id,is_spoiler,case when not is_spoiler then content end content from visible_comments where " +
           where +
           " order by created_at desc limit 50",
         arg,

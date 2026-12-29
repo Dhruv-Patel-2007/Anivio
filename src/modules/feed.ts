@@ -1,19 +1,23 @@
-import type { Query, Row } from "@/lib/db";
+import type { Query } from "@/lib/db";
 import { isUuid } from "./controls";
 
 export const feedPageSize = 30;
-export const feedSorts = ["Hot", "New", "Best"] as const;
-export type FeedSort = (typeof feedSorts)[number];
 
-export function normalizeFeedSort(
-  value?: string,
-  fallback: FeedSort = "Hot",
-): FeedSort {
-  return value === "New" || value === "Best" || value === "Hot"
-    ? value
-    : fallback;
+export type FeedScope =
+  | { kind: "all" | "trending" }
+  | { kind: "community" | "author" | "post"; id: string }
+  | { kind: "anime"; id: number }
+  | { kind: "search"; query: string };
+
+export const sorts = ["Hot", "New", "Best"] as const;
+type Sort = (typeof sorts)[number];
+export function feedSort(value?: string, preference?: string): Sort {
+  return (
+    sorts.find((t) => t === value) ??
+    sorts.find((t) => t === preference) ??
+    "Hot"
+  );
 }
-
 export function excerpt(text: string, max = 300): string {
   if (text.length <= max) return text;
   let cut = max;
@@ -31,53 +35,96 @@ export function excerpt(text: string, max = 300): string {
   return text.slice(0, cut).trimEnd() + "…";
 }
 
+const filters = {
+  all: "true",
+  trending: "true",
+  community: "community_id=$1",
+  author: "author_id=$1",
+  post: "id=$1",
+  anime:
+    "id in (select post_id from post_tags where entity_type='anime' and entity_id=$1) or linked_mal_id=$1",
+  search:
+    "not is_spoiler and (search @@ plainto_tsquery('english',$1) or title % $1)",
+};
 export async function feedPage(
   run: Query,
-  {
-    where = "true",
-    args = [],
-    sort = "Hot",
-    after = "",
-    limit = feedPageSize,
-    paginate = limit === feedPageSize && where !== "id=$1",
-  }: {
-    where?: string;
-    args?: unknown[];
-    sort?: FeedSort;
-    after?: string;
-    limit?: number;
-    paginate?: boolean;
-  } = {},
-): Promise<{ rows: Row[]; nextCursor: string | null; staleCursor: boolean }> {
-  const order =
-    sort === "New"
-      ? "created_at"
-      : sort === "Best"
-        ? "wilson_lower"
-        : "hot_rank";
-  const candidate = paginate && isUuid(after) ? after : "";
-  let cursor = "";
-  let staleCursor = false;
-  if (candidate) {
-    const [exists] = await run(
-      `select 1 from visible_posts p where (${where}) and p.id=$${args.length + 1}`,
+  scope: FeedScope,
+  sort: Sort,
+  params: { after?: string; before?: string } = {},
+) {
+  const single = scope.kind === "post";
+  const paginated = !single && scope.kind !== "trending";
+  const limit = single ? 1 : paginated ? feedPageSize : 2;
+  const cursor = paginated ? params.before || params.after : undefined;
+  const filter = filters[scope.kind];
+  const args =
+    "id" in scope ? [scope.id] : scope.kind === "search" ? [scope.query] : [];
+  const rank = scope.kind === "trending" ? "Hot" : sort;
+  // Some older seed posts have no stored hot score before the first vote.
+  const keys = [
+    "coalesce(pinned,false)",
+    ...(rank === "New"
+      ? []
+      : [
+          rank === "Best"
+            ? "coalesce(wilson_lower,0)"
+            : "coalesce(nullif(hot_rank,0),hot_rank(score,created_at))",
+        ]),
+    "created_at",
+    "id",
+  ];
+  const tuple = keys.join(",");
+  async function readPage(anchor?: string, previous = false) {
+    const order = keys
+      .map((key) => key + (previous ? " asc" : " desc"))
+      .join(",");
+    // Resolve the cursor in the same visible scope and query as the post rows.
+    const boundary = anchor
+      ? "and (" +
+        tuple +
+        ") " +
+        (previous ? ">" : "<") +
+        " (select " +
+        tuple +
+        " from visible_posts where (" +
+        filter +
+        ") and id=$" +
+        (args.length + 1) +
+        ")"
+      : "";
+    return run(
+      `select p.id,p.community_id,p.author_id,p.slug,p.username,p.title,p.created_at,
+      p.pinned,p.locked,p.score,p.comment_count,p.is_spoiler,p.status,
+      case when not p.is_spoiler then ${single ? "p.content_text" : "left(p.content_text,320)"} end content_text,
+      ${single ? "case when not p.is_spoiler then p.content end" : "null"} as content,
+      case when not p.is_spoiler then (select json_agg(m) from post_media m where m.post_id=p.id) end media,
+      case when not p.is_spoiler then (select json_agg(entity_id) from post_tags where post_id=p.id and entity_type='anime') end tags
+      from visible_posts p where (${filter}) ${boundary} order by ${order} limit ${paginated ? limit + 1 : limit}`,
       ...args,
-      candidate,
+      ...(anchor ? [anchor] : []),
     );
-    if (exists) cursor = candidate;
-    else staleCursor = true;
   }
-  const tuple = `(p.pinned,p.${order},p.created_at,p.id)`;
-  const boundary = cursor
-    ? ` and ${tuple} < (select pinned,${order},created_at,id from visible_posts where id=$${args.length + 1})`
-    : "";
-  const fetched = await run(
-    `select p.*, (select json_agg(m) from post_media m where m.post_id=p.id and not p.is_spoiler) media, (select json_agg(entity_id) from post_tags where post_id=p.id) tags from visible_posts p where (${where})${boundary} order by pinned desc,${order} desc,created_at desc,id desc limit ${paginate ? limit + 1 : limit}`,
-    ...args,
-    ...(cursor ? [cursor] : []),
-  );
-  const rows = fetched.slice(0, limit);
-  const nextCursor =
-    paginate && fetched.length > limit ? String(rows[limit - 1].id) : null;
-  return { rows, nextCursor, staleCursor };
+  let anchor = isUuid(cursor) ? cursor : undefined;
+  let backwards = !!anchor && !!params.before;
+  let result = await readPage(anchor, backwards);
+  if (anchor && !result.length) {
+    anchor = undefined;
+    backwards = false;
+    result = await readPage();
+  }
+  const more = result.length > limit;
+  const rows = result.slice(0, limit);
+  if (backwards) rows.reverse();
+  if (!single) {
+    for (const row of rows) {
+      if (typeof row.content_text === "string")
+        row.content_text = excerpt(row.content_text);
+    }
+  }
+  return {
+    rows,
+    restart: !!cursor && !anchor,
+    previous: (backwards ? more : !!anchor) ? rows[0]?.id : undefined,
+    next: (backwards ? !!anchor : more) ? rows.at(-1)?.id : undefined,
+  };
 }

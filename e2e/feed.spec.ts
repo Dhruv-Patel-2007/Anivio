@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 test("feed sorting, mobile cards, accessibility and stale cursors stay navigable", async ({
@@ -66,59 +66,134 @@ test("feed sorting, mobile cards, accessibility and stale cursors stay navigable
   ).toBeLessThanOrEqual(320);
 });
 
-test("empty community feed, pinned ordering and spoiler-safe excerpts", async ({
+test("global and community feeds keep their selected sort after navigation", async ({
   page,
 }) => {
-  const user = "feed" + Date.now();
-  const slug = "fclub" + Date.now();
-  const secret = "UNIQUE-SPOILER-SECRET-" + Date.now();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const main = page.getByRole("main");
+
+  for (const path of ["/feed", "/c/anime"]) {
+    await page.goto(path, { waitUntil: "domcontentloaded" });
+    await expect(
+      main.getByRole("link", { name: "Hot", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+
+    for (const sort of ["New", "Best"]) {
+      const tab = main.getByRole("link", { name: sort, exact: true });
+      await tab.click();
+      await expect(page).toHaveURL(
+        (url) =>
+          url.pathname === path &&
+          url.searchParams.get("sort")?.toLowerCase() === sort.toLowerCase(),
+      );
+      await expect(tab).toHaveAttribute("aria-current", "page");
+    }
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(
+      main.getByRole("link", { name: "Best", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+    const hot = main.getByRole("link", { name: "Hot", exact: true });
+    await hot.click();
+    await expect(hot).toHaveAttribute("aria-current", "page");
+  }
+});
+
+async function publish(
+  page: Page,
+  community: string,
+  title: string,
+  body: string,
+  spoiler = false,
+) {
+  await page.goto(community + "/submit", { waitUntil: "domcontentloaded" });
+  await page.locator("[name=title]").fill(title);
+  await page.locator(".tiptap[contenteditable=true]").fill(body);
+  if (spoiler) await page.getByLabel("Contains spoilers").check();
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: title, exact: true }),
+  ).toBeVisible();
+}
+
+test("a pinned and locked spoiler stays protected until a reader reveals it", async ({
+  page,
+  browser,
+}) => {
+  const stamp = Date.now();
+  const username = "feedowner" + stamp;
+  const slug = "feed" + stamp;
+  const community = "/c/" + slug;
+  const spoilerTitle = "Ending discussion " + stamp;
+  const spoilerBody = "SpoilerMarker" + stamp;
+  const publicTitle = "Newer discussion " + stamp;
+
   await page.goto("/auth/signin");
   await page.getByText("Try a local account").click();
-  await page.locator("[name=title]").fill(user);
+  await page.locator("[name=title]").fill(username);
   await page.getByText("Continue", { exact: true }).click();
-  await expect(page.locator("header")).toContainText(user);
+  await expect(page.locator("header")).toContainText(username);
 
   await page.goto("/c/create");
   await page.locator("[name=slug]").fill(slug);
-  await page.locator("[name=title]").fill("Feed Check Club");
-  await page.locator("textarea").fill("Testing empty feeds and pinning");
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.locator("[name=title]").fill("Feed test club");
+  await page.locator("textarea").fill("A discussion group for this test.");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Feed test club" }),
+  ).toBeVisible();
+
   await expect(
     page.getByText(`No discussions in c/${slug} yet.`),
   ).toBeVisible();
-  await page.getByRole("link", { name: /Start the first discussion/i }).click();
+  await expect(
+    page.getByRole("link", { name: /Start the first discussion/i }),
+  ).toHaveAttribute("href", community + "/submit");
+  await publish(page, community, spoilerTitle, spoilerBody, true);
+  const thread = page.url();
+  await publish(page, community, publicTitle, "A general discussion.");
+  await page.goto(community + "?sort=New");
 
-  await page.locator("[name=title]").fill("Pinned spoiler discussion");
-  await page.locator(".tiptap[contenteditable=true]").fill(secret);
-  await page.getByLabel("Contains spoilers").check();
-  await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Reveal spoiler")).toBeVisible();
-
-  await page.goto(`/c/${slug}/submit`);
-  await page.locator("[name=title]").fill("Newer regular post");
-  await page
-    .locator(".tiptap[contenteditable=true]")
-    .fill("Regular non-spoiler body");
-  await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Regular non-spoiler body")).toBeVisible();
-
-  await page.goto(`/c/${slug}?sort=New`);
-  const firstBeforePin = page.locator("main section.panel h2").first();
-  await expect(firstBeforePin).toContainText("Newer regular post");
-
-  const spoilerCard = page
-    .locator("main section.panel")
-    .filter({ hasText: "Pinned spoiler discussion" });
-  await spoilerCard.getByRole("button", { name: "Pin", exact: true }).click();
-
-  for (const sort of ["Hot", "New", "Best"]) {
-    await page.goto(`/c/${slug}?sort=${sort}`);
-    await expect(page.locator("main section.panel h2").first()).toContainText(
-      "Pinned spoiler discussion",
-    );
-    expect(await page.content()).not.toContain(secret);
+  const main = page.getByRole("main");
+  const discussions = main.getByRole("heading", {
+    name: new RegExp(spoilerTitle + "|" + publicTitle),
+  });
+  await expect(discussions).toHaveText([publicTitle, spoilerTitle]);
+  const card = main
+    .getByRole("heading", { name: spoilerTitle, exact: true })
+    .locator("xpath=ancestor::*[self::section or self::article][1]");
+  await card.getByRole("button", { name: "Pin", exact: true }).click();
+  await expect(discussions).toHaveText([spoilerTitle, publicTitle]);
+  await card.getByRole("button", { name: "Lock", exact: true }).click();
+  await expect(card).toContainText("Locked");
+  for (const sort of ["Hot", "Best"]) {
+    await page.goto(community + "?sort=" + sort);
+    await expect(discussions).toHaveText([spoilerTitle, publicTitle]);
   }
 
-  await page.goto("/feed?sort=New");
-  expect(await page.content()).not.toContain(secret);
+  const reader = await browser.newPage();
+  try {
+    for (const path of ["/feed?sort=New", community + "?sort=New", thread]) {
+      const response = await reader.goto(path, {
+        waitUntil: "domcontentloaded",
+      });
+      expect(response?.ok()).toBe(true);
+      expect((await response!.text()).includes(spoilerBody)).toBe(false);
+      await expect(
+        reader.getByRole("heading", { name: spoilerTitle, exact: true }),
+      ).toBeVisible();
+      await expect(reader.getByText(spoilerBody, { exact: true })).toHaveCount(
+        0,
+      );
+    }
+    await expect(
+      reader.getByRole("textbox", { name: "Reply text" }),
+    ).toHaveCount(0);
+    await reader.getByRole("button", { name: "Reveal spoiler" }).click();
+    await expect(reader.getByText(spoilerBody, { exact: true })).toBeVisible();
+    await reader.getByRole("button", { name: "Hide spoiler" }).click();
+    await expect(reader.getByText(spoilerBody, { exact: true })).toHaveCount(0);
+  } finally {
+    await reader.close();
+  }
 });

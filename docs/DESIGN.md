@@ -182,18 +182,18 @@ In dark interfaces, elevation is communicated through surface brightness and bor
 | **SearchBox** | Client | Search input icon, text field, clear button, dropdown listbox | Default, Active typing, Loading spinner, Results | Debounces input by 300ms. Fully navigable with Arrow keys and Enter. |
 | **EpisodeList** | Server | Table of episode rows: number, title, air date, discussion thread badge | Populated, Airing today, Empty | Rows link directly to episode discussion threads. |
 | **PostCard** | Server | Community icon/name, Author, timestamp, Title, excerpt, Tag cards, VoteControl, Comment count | Default, Sticky (pinned), Removed placeholder, Filtered | Pinned posts display cyan pin icon. Removed posts preserve thread continuity. |
-| **PostEditor** | Client | Title field, Tiptap toolbar, editor canvas, Image upload strip, Spoiler toggle, Submit CTA | Pristine, Dirty, Uploading, Pending, Error | Restricts formatting to approved schema. Warns if navigating away with unsaved draft. |
+| **PostEditor** | Client | Title, formatting buttons, editor, preview, optional images, spoiler checkbox and Publish | New, saved, restored, storage unavailable, publishing, error | Show draft status beside the actions. Confirm discard and retain work on publish errors. |
 | **CommentTree** | Server | Server-assembled nested tree of comments with vertical guide lines | Loading, Populated, Empty | Emits semantic `<ul>` and `<li>` structure for accessibility. |
 | **CommentNode** | Client | Avatar, username, timestamp, content body, VoteControl, Reply trigger, Collapse toggle | Default, Collapsed, Spoiler, Deleted, Pending | Clicking indent guide collapses comment subtree. |
 | **CommentComposer** | Client | Textarea, spoiler checkbox, character counter, Submit button | Default, Active, Submitting, Error | Optimistically adds comment into local tree while server action processes. |
 | **VoteControl** | Client | Upvote chevron, net score, Downvote chevron | Unvoted, Upvoted (orange), Downvoted (violet), Pending | Optimistic score update with instantaneous rollback upon server error. |
-| **SortTabs** | Server | Tab group: "Hot", "New", "Best" | Active (cyan bottom indicator), Inactive | URL-driven state via search parameters (`?sort=hot`). |
+| **SortTabs** | Server | Discussion order navigation with Hot, New and Best links | Ice underline and `aria-current="page"` | Use `?sort=Hot`, `?sort=New` or `?sort=Best`. Explain the active order and pin priority. Previous and Next retain the selected order. |
 | **CommunityHeader**| Server | Community name, slug, description, member count, JoinButton, sort bar | Default, Expanded description | Mobile caps description at 2 lines with an "Expand" toggle. |
 | **JoinButton** | Client | Button toggling membership | Unjoined (cyan outline), Joined (surface-3 filled), Pending | Optimistic toggle with server rollback. |
 | **WatchlistControl**| Client | Status dropdown (Watching, Completed, Dropped, Plan), Score (1-10), Episode counter | Default, Saving, Active | Reusable across Show Detail, Hover Cards, and Episode views. |
 | **ProfileHeader** | Server | Large avatar, username, karma pill, join date, Tab switcher | Default | Public profile header. |
 | **ImageUploader** | Client | Dropzone grid supporting up to 4 images, progress rings, alt text inputs | Idle, Dragover, Uploading, Done | Enforces 5MB limit and client-side WebP re-encoding validation. |
-| **SpoilerBlock** | Client | Obfuscated content container, "Contains Spoilers — Click to reveal" banner | Hidden (blurred), Revealed | Content is fully masked from DOM accessibility tree until toggled. |
+| **SpoilerBlock** | Client | Reveal spoiler and Hide spoiler toggle | Hidden, pending, revealed, unavailable with retry | Withhold protected text from initial HTML. Keep the toggle in place with `aria-expanded` and remove revealed text from the DOM when hidden. |
 | **ReportDialog** | Client | Modal dialog with reason radio group (Spam, Harassment, Spoilers, Other), optional note | Open, Submitting, Success | Accessible modal with focus lock and Escape dismissal. |
 | **ModerationQueue**| Server | Filter bar, list/table of flagged items, action triggers (Approve, Remove, Filter) | Default, Empty | Desktop renders as high-density table; mobile renders as action cards. |
 | **NotificationBell**| Client | Bell icon with unread count badge, popover listing notifications | Unread count > 0, No unread, Open | Badges use `--accent-magenta` with high contrast. |
@@ -202,7 +202,7 @@ In dark interfaces, elevation is communicated through surface brightness and bor
 | **ErrorState** | Client | Alert triangle icon, friendly explanation, Retry CTA button | Default | Provides explicit recovery action without dumping stack traces. |
 | **DegradedNotice** | Server | Warning icon, notice message with snapshot timestamp ("Showing cached anime data") | Inline banner | Informs user that upstream data provider is down without blocking reading. |
 | **Toast** | Client | Floating transient alert (success, warning, error) | Visible (auto-dismiss 4s), Dismissed | Rendered via accessible portal with `aria-live="polite"`. |
-| **Pagination** | Server links | Catalogue page number with Previous, Next and distant First/Last links | Current page, terminal page, cached | Show all eligible results before navigation. Preserve selected filters and allow links to wrap on mobile. Discussion feeds use cursors. |
+| **Pagination** | Server links | Catalogue page number with Previous, Next and distant First/Last links | Current page, terminal page, cached | Show all eligible results before navigation. Preserve selected filters and allow links to wrap on mobile. Discussion feeds preserve the selected sort when paging in either direction. Announce first-page recovery when a link is outdated. |
 
 ---
 
@@ -243,8 +243,10 @@ Discover uses the Ice layout above. The following layout applies to the feed.
 - **Comment Tree Layout**: Nested indentation with left border guides. Indentation depth capped at 3 visible levels on mobile (with "Continue this thread" links).
 
 ### 7. Post Composer (`/c/[slug]/submit`)
+- Label the file picker and number each image description. Keep Publish disabled during transfer and announce failures. If the author enables spoilers with images attached, show a removal prompt and keep Remove available.
 - **Layout**: Single column (720px centered) with live preview toggle.
-- **Above the Fold**: Target community selector, title input, Tiptap formatting toolbar, editor body.
+- The heading identifies the target community. Preview shows the title, formatted text, anime labels and a spoiler notice when selected. Edit returns to the same document.
+- Type `@` or use Tag anime. Show up to six matches. Use arrows and Enter to insert at the cursor, Escape to dismiss or select a title directly. Announce the selected title. On search throttling, keep local matches usable. Preview displays both inline nodes and resolved legacy anime markers.
 - **Mobile Behavior**: Toolbar collapses into an overflow horizontal scrolling strip.
 
 ### 8. User Profile (`/u/[username]`)

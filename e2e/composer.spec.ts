@@ -1,20 +1,199 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
-async function signIn(page: Page, prefix: string) {
-  const name = prefix + Date.now();
-  await page.goto("/auth/signin");
+async function signIn(page: Page, username: string) {
+  await page.goto("/auth/signin", { waitUntil: "domcontentloaded" });
   await page.getByText("Try a local account").click();
-  await page.locator("[name=title]").fill(name);
-  await page.getByText("Continue", { exact: true }).click();
-  await expect(page.locator("header")).toContainText(name);
-  return name;
+  await page.locator("[name=title]").fill(username);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.locator("header")).toContainText(username);
 }
+
+async function join(page: Page, slug: string, name: string) {
+  await page.goto("/c/" + slug, { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Join " + name, exact: true }).click();
+  await expect(page.getByText("Create post", { exact: false })).toBeVisible();
+}
+
+function composer(page: Page) {
+  return {
+    title: page.locator("[name=title]"),
+    body: page.locator(".tiptap[contenteditable=true]"),
+    spoiler: page.getByLabel("Contains spoilers"),
+  };
+}
+
+async function openComposer(page: Page, slug: string) {
+  await page.goto("/c/" + slug + "/submit", {
+    waitUntil: "domcontentloaded",
+  });
+  await expect(composer(page).body).toBeEditable();
+}
+
+test("draft recovery isolates title, body and spoiler by account and community in one tab", async ({
+  page,
+}) => {
+  const stamp = Date.now();
+  const first = "writer" + stamp;
+  const second = "reader" + stamp;
+  const { title, body, spoiler } = composer(page);
+  const draftTitle = "A discussion I am still writing";
+  const draftBody = "The ending changed my view of the story.";
+
+  await signIn(page, first);
+  await join(page, "anime", "Anime");
+  await join(page, "manga", "Manga");
+  await openComposer(page, "anime");
+  await title.fill(draftTitle);
+  await body.fill(draftBody);
+  await spoiler.check();
+  await expect(
+    page.getByText("Draft saved in this tab", { exact: false }),
+  ).toBeVisible();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(
+    page.getByText("Draft restored", { exact: false }),
+  ).toBeVisible();
+  await expect(title).toHaveValue(draftTitle);
+  await expect(body).toHaveText(draftBody);
+  await expect(spoiler).toBeChecked();
+
+  await openComposer(page, "manga");
+  await expect(title).toHaveValue("");
+  await expect(body).toHaveText("");
+  await expect(spoiler).not.toBeChecked();
+  await title.fill("A separate Manga draft");
+  await expect(
+    page.getByText("Draft saved in this tab", { exact: false }),
+  ).toBeVisible();
+
+  // Keep the same tab and its sessionStorage while switching the signed-in account.
+  const firstSession = await page.context().cookies();
+  await page.context().clearCookies();
+  await signIn(page, second);
+  await join(page, "anime", "Anime");
+  await openComposer(page, "anime");
+  await expect(title).toHaveValue("");
+  await expect(body).toHaveText("");
+  await expect(spoiler).not.toBeChecked();
+  await title.fill("The second account's draft");
+  await body.fill("This text belongs only to the second account.");
+  await expect(
+    page.getByText("Draft saved in this tab", { exact: false }),
+  ).toBeVisible();
+
+  await page.context().clearCookies();
+  await page.context().addCookies(firstSession);
+  // Simulate another tab switching the active account while this form is open.
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "Your account changed",
+  );
+  await expect(title).toHaveValue("The second account's draft");
+  await openComposer(page, "anime");
+  await expect(page.locator("header")).toContainText(first);
+  await expect(title).toHaveValue(draftTitle);
+  await expect(body).toHaveText(draftBody);
+  await expect(spoiler).toBeChecked();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page
+    .getByRole("button", { name: "Discard draft", exact: true })
+    .click();
+  await expect(title).toHaveValue("");
+  await expect(body).toHaveText("");
+  await expect(spoiler).not.toBeChecked();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(body).toBeEditable();
+  await expect(title).toHaveValue("");
+
+  await openComposer(page, "manga");
+  await expect(title).toHaveValue("A separate Manga draft");
+  await page.evaluate(() => {
+    const key = Object.keys(sessionStorage).find((key) =>
+      key.endsWith(":manga:new"),
+    );
+    if (key) sessionStorage.setItem(key, "{bad-json");
+  });
+  await page.reload();
+  await expect(title).toHaveValue("");
+  await expect(body).toBeEditable();
+});
+
+test("keyboard anime tagging survives preview and publishes a linked post", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, "tagger" + Date.now());
+  await join(page, "anime", "Anime");
+  await openComposer(page, "anime");
+  const { title, body } = composer(page);
+  const postTitle = "My season recommendation";
+  await title.fill(postTitle);
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "Write a post",
+  );
+  await expect(title).toHaveValue(postTitle);
+
+  await body.fill("I recommend @Steel");
+  await body.press("End");
+  await expect(
+    page.getByText("Steel Ball Run: JoJo's Bizarre Adventure", { exact: true }),
+  ).toBeVisible();
+  await body.press("ArrowDown");
+  await body.press("Enter");
+  await expect(body.locator(".anime-token")).toContainText("Steel Ball Run");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(body.locator(".anime-token")).toContainText("Steel Ball Run");
+
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: postTitle, exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(/Steel Ball Run/)).toBeVisible();
+  await expect(page.getByText(/@Steel/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(title).toHaveValue(postTitle);
+  await expect(body).toContainText("I recommend");
+
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: postTitle, exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".tag")).toContainText("Steel Ball");
+  const editLink = page.getByRole("link", { name: "Edit", exact: true });
+  const editPath = await editLink.getAttribute("href");
+  await editLink.click();
+  await expect(title).toHaveValue(postTitle);
+  await title.fill("An edit I have not published");
+  await expect(
+    page.getByText("Draft saved in this tab", { exact: false }),
+  ).toBeVisible();
+
+  await openComposer(page, "anime");
+  await expect(title).toHaveValue("");
+  await expect(body).toHaveText("");
+  await page.goto(editPath!, { waitUntil: "domcontentloaded" });
+  await expect(title).toHaveValue("An edit I have not published");
+
+  const editId = new URL(editPath!, page.url()).searchParams.get("edit");
+  await page.evaluate((id) => {
+    const key = Object.keys(sessionStorage).find((key) =>
+      key.endsWith(":" + id),
+    );
+    if (!key) throw new Error("Missing saved edit");
+    const draft = JSON.parse(sessionStorage.getItem(key)!);
+    sessionStorage.setItem(key, JSON.stringify({ ...draft, version: "stale" }));
+  }, editId);
+  await page.reload();
+  await expect(title).toHaveValue(postTitle);
+  await expect(body.locator(".anime-token")).toContainText("Steel Ball Run");
+});
 
 test("composer toolbar, preview, keyboard tagging, throttling safety and accessibility", async ({
   page,
 }) => {
-  await signIn(page, "cmp");
+  await signIn(page, "cmp" + Date.now());
   await page.goto("/communities");
   await page.getByRole("button", { name: "Join Anime", exact: true }).click();
   await expect(
@@ -64,7 +243,8 @@ test("composer toolbar, preview, keyboard tagging, throttling safety and accessi
   await editor.press("ArrowDown");
   await editor.press("ArrowUp");
   await editor.press("Enter");
-  await expect(editor).toContainText(/First line @Steel @\[\d+\]/);
+  await expect(editor).toContainText("First line @Steel");
+  await expect(editor.locator(".anime-token")).toContainText("Blue");
   await expect(editor).toContainText("Second line");
 
   // Preview renders formatted bold text and resolved anime title
@@ -72,109 +252,4 @@ test("composer toolbar, preview, keyboard tagging, throttling safety and accessi
   await expect(page.getByRole("button", { name: "Edit" })).toBeVisible();
   await expect(page.locator("strong").first()).toContainText("First line");
   await expect(page.locator("main form")).not.toContainText(/@\[\d+\]/);
-});
-
-test("composer drafts recover safely and stay isolated across communities, edits and accounts", async ({
-  page,
-}) => {
-  await signIn(page, "draf");
-  await page.goto("/communities");
-  await Promise.all([
-    page.waitForResponse((r) => r.request().method() === "POST"),
-    page.getByRole("button", { name: "Join Anime", exact: true }).click(),
-  ]);
-  await expect(
-    page.getByRole("button", { name: "Leave Anime", exact: true }),
-  ).toBeVisible();
-  await Promise.all([
-    page.waitForResponse((r) => r.request().method() === "POST"),
-    page.getByRole("button", { name: "Join Manga", exact: true }).click(),
-  ]);
-  await expect(
-    page.getByRole("button", { name: "Leave Manga", exact: true }),
-  ).toBeVisible();
-
-  // Save draft in c/anime
-  await page.goto("/c/anime/submit");
-  const editor = page.locator(".tiptap[contenteditable=true]");
-  await editor.fill("Anime-only draft");
-  await page.reload();
-  await expect(
-    page.getByText("Draft restored from this session."),
-  ).toBeVisible();
-  await expect(editor).toContainText("Anime-only draft");
-
-  // c/manga does not see c/anime's draft
-  await page.goto("/c/manga/submit");
-  await expect(page.locator(".tiptap[contenteditable=true]")).not.toContainText(
-    "Anime-only draft",
-  );
-
-  // Corrupt draft recovers without crashing
-  await page.evaluate(() => {
-    for (let i = 0; i < sessionStorage.length; i++) {
-      const k = sessionStorage.key(i);
-      if (k?.includes(":manga:new")) sessionStorage.setItem(k, "{bad-json");
-    }
-  });
-  await page.reload();
-  await expect(page.locator(".tiptap[contenteditable=true]")).toBeVisible();
-
-  // Publish in c/anime and verify edit draft stays isolated from new-post draft
-  const slug = "ed" + Date.now();
-  await page.goto("/c/create");
-  await page.locator("[name=slug]").fill(slug);
-  await page.locator("[name=title]").fill("Edit Draft Club");
-  await page.locator("textarea").fill("Testing edit drafts");
-  await page.getByRole("button", { name: "Create" }).click();
-  await page.getByRole("link", { name: /Create post/i }).click();
-  await page.locator("[name=title]").fill("Original post");
-  await page
-    .locator(".tiptap[contenteditable=true]")
-    .fill("Original saved body");
-  await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page).toHaveURL(new RegExp(`/c/${slug}/p/`));
-  await expect(page.getByText("Original saved body")).toBeVisible();
-
-  // New-post draft is empty relative to edit draft
-  const postUrl = page.url();
-  const postId = postUrl.split("/").pop()!;
-  await page.goto(`/c/${slug}/submit?edit=${postId}`);
-  await expect(page.locator(".tiptap[contenteditable=true]")).toContainText(
-    "Original saved body",
-  );
-  await page
-    .locator(".tiptap[contenteditable=true]")
-    .fill("Unsaved edit draft text");
-  await page.reload();
-  await expect(
-    page.getByText("Draft restored from this session."),
-  ).toBeVisible();
-  await expect(page.locator(".tiptap[contenteditable=true]")).toContainText(
-    "Unsaved edit draft text",
-  );
-  await page.getByRole("button", { name: "Discard draft" }).click();
-  await expect(page.locator(".tiptap[contenteditable=true]")).toContainText(
-    "Original saved body",
-  );
-
-  // Same-tab account switch shares sessionStorage — uid prefix must isolate drafts!
-  await page.goto("/me/settings");
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.locator("header")).toContainText("Sign in");
-  await signIn(page, "oth");
-  await page.goto("/communities");
-  await page.getByRole("button", { name: "Join Anime", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "Leave Anime", exact: true }),
-  ).toBeVisible();
-  await page.goto("/c/anime/submit");
-  await expect(page.locator(".tiptap[contenteditable=true]")).not.toContainText(
-    "Anime-only draft",
-  );
-  const draftKeys = await page.evaluate(() =>
-    Object.keys(sessionStorage).filter((k) => k.startsWith("draft:")),
-  );
-  expect(draftKeys.some((k) => k.endsWith(":anime:new"))).toBe(true);
-  expect(draftKeys.length).toBeGreaterThanOrEqual(1);
 });
