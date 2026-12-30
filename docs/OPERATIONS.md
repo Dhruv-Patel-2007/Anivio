@@ -118,6 +118,13 @@ Use a dedicated release operator account. After OAuth onboarding, verify its use
 
 ## Anonymous reader server
 
+**Hosting decision (30 December 2026) — Option C (Hybrid):** Deploy the **M9 closed beta on Vercel** using the default Next.js runtime (`pnpm start`) and built-in [vercel.json](../vercel.json) daily cron (`03:15 UTC`). Keep `pnpm start:readers` on standby in the repository — migrate to a single custom Node host (Fly.io, Render, Railway or VPS) only if real staging/beta traffic pushes anonymous `/feed` or thread p95 above `400 ms`. Do not run both hosts simultaneously on the same domain/database (avoids duplicate crons, connection amplification and OAuth redirect drift).
+
+Standby switch checklist (Node host):
+- Place a trusted TLS reverse proxy (Caddy/Nginx) in front of `127.0.0.1:${PORT:-3000}` and keep `NODE_ENV=production` validation enabled.
+- Disable Vercel's scheduled cron before enabling an external daily `POST /api/cron/daily` trigger (`Authorization: Bearer <CRON_SECRET>` at `03:15 UTC`).
+- Keep `NEXT_PUBLIC_SITE_URL`, Google/Discord OAuth callbacks, Upstash Redis and isolated R2 origins identical across cutover, then re-verify `/api/health`, `/robots.txt`, `/sitemap.xml`, cron `403`/`200` and signed-in isolation.
+
 For an isolated Node deployment, run `pnpm build` and `pnpm start:readers` with the usual validated server configuration. It binds to 127.0.0.1 and uses PORT or 3000. Keep this listener behind a trusted local reverse proxy if evaluating it outside a workstation. The normal `pnpm start` and Vercel paths remain unchanged.
 
 Only bare /feed and /c/{slug}/p/{uuid} GET requests can share an in-flight render. A clean loopback request supplies no browser credentials. At most 32 distinct paths can be pending. Responses over 1 MiB, non-HTML, encoded responses, redirects, cookie-setting responses and errors fall back to a normal request. No completed HTML is kept. Validate cookie bypass and current moderation visibility after any routing change.
