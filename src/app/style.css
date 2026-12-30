@@ -690,6 +690,21 @@ p {
   border-bottom: 1px solid var(--border-subtle);
   padding: 16px 0;
 }
+.row.media-row {
+  justify-content: flex-start;
+}
+.row.media-row > .rank {
+  min-width: 76px;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.row.media-row > .cover {
+  flex: none;
+}
+.row.media-row > a {
+  flex: 1 1 200px;
+  min-width: 0;
+}
 .stack {
   display: grid;
   gap: 16px;
