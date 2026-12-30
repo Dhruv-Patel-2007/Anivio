@@ -57,12 +57,50 @@ type Params = {
   params: Promise<{ path?: string[] }>;
   searchParams: Promise<Record<string, string>>;
 };
+const pageTitles: Record<string, string> = {
+  feed: "Discussions",
+  communities: "Communities",
+  top: "Top anime",
+  season: "Season archive",
+  search: "Search",
+  notifications: "Notifications",
+  me: "Settings",
+  mod: "Moderation",
+  auth: "Sign in",
+  problem: "Action unavailable",
+  about: "About",
+  guidelines: "Guidelines",
+  privacy: "Privacy",
+  terms: "Terms",
+};
 export async function generateMetadata({ params }: Params) {
   const path = (await params).path || [];
-  const title =
-    path[0] === "anime" && positive(Number(path[1]))
-      ? (await catalog("show/" + Number(path[1]))).items[0]?.title
-      : path[0];
+  let title: string | undefined;
+  if (path[0] === "anime" && positive(Number(path[1]))) {
+    const show = (await catalog("show/" + Number(path[1]))).items[0]?.title;
+    title =
+      show && path[2] === "episodes" && positive(Number(path[3]))
+        ? `${show} · Episode ${path[3]}`
+        : show;
+  } else if (path[0] === "c") {
+    title =
+      path[1] === "create"
+        ? "Create community"
+        : path[2] === "submit"
+          ? "Write post"
+          : path[2] === "p"
+            ? "Discussion"
+            : path[1]
+              ? "c/" + path[1]
+              : "Communities";
+  } else if (path[0] === "u" && path[1]) {
+    title = path[2] === "watchlist" ? "My watchlist" : "@" + path[1];
+  } else if (path[0]) {
+    title =
+      path[0] === "mod" && path[1] === "log"
+        ? "Moderation history"
+        : (pageTitles[path[0]] ?? path[0]);
+  }
   const canonical = new URL(
     "/" + path.map(encodeURIComponent).join("/"),
     (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(
