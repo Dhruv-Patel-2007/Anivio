@@ -1142,17 +1142,23 @@ async function PageContent({ params, searchParams }: Params) {
         </div>
       );
     }
-    if (section === "notifications" && uid)
+    if (section === "notifications" && uid) {
+      const offset = Math.min(
+        100000,
+        Math.max(0, Math.trunc(Number(s.start) || 0)),
+      );
+      const fetched = await q(
+        "select n.*,slug from notifications n join visible_posts p on p.id=n.post_id where recipient=$1 order by n.created_at desc, n.id desc limit 51 offset $2",
+        uid,
+        offset,
+      );
+      const items = fetched.slice(0, 50);
       return (
         <>
           <h1>Notifications</h1>
-          {button("read", "Mark all read")}
-          {(
-            await q(
-              "select n.*,slug from notifications n join visible_posts p on p.id=n.post_id where recipient=$1 order by n.created_at desc",
-              uid,
-            )
-          ).map((n) => (
+          {items.length > 0 && button("read", "Mark all read")}
+          {!items.length && <p>No notifications yet.</p>}
+          {items.map((n) => (
             <a
               className="row"
               key={n.id}
@@ -1162,8 +1168,14 @@ async function PageContent({ params, searchParams }: Params) {
               {n.message}
             </a>
           ))}
+          {fetched.length > 50 && (
+            <a className="row" href={url + "?start=" + (offset + 50)}>
+              Older notifications →
+            </a>
+          )}
         </>
       );
+    }
     if (url === "/mod/log") {
       if (me?.role !== "admin") notFound();
       return (
@@ -1182,20 +1194,31 @@ async function PageContent({ params, searchParams }: Params) {
         </>
       );
     }
-    if (section === "mod" && communities.some(mod))
+    if (section === "mod" && communities.some(mod)) {
+      const offset = Math.min(
+        100000,
+        Math.max(0, Math.trunc(Number(s.start) || 0)),
+      );
+      const fetched = await q(
+        "select r.*,p.id post_id,p.community_id,cm.slug,coalesce(c.content,p.title) body from reports r left join comments c on r.target_type='comment' and c.id=r.target_id join posts p on p.id=case when r.target_type='comment' then c.post_id else r.target_id end join communities cm on cm.id=p.community_id where r.state='open' and ($1::boolean or exists(select from community_members m where m.community_id=p.community_id and m.user_id=$2 and m.role in ('owner','moderator'))) order by r.created_at asc, r.id asc limit 51 offset $3",
+        me?.role === "admin",
+        uid,
+        offset,
+      );
+      const reports = fetched.slice(0, 50);
       return (
         <>
           <h1>Reports</h1>
-          {(
-            await q(
-              "select r.*,p.community_id,coalesce(c.content,p.title) body from reports r left join comments c on r.target_type='comment' and c.id=r.target_id join posts p on p.id=case when r.target_type='comment' then c.post_id else r.target_id end where r.state='open' and ($1::boolean or exists(select from community_members m where m.community_id=p.community_id and m.user_id=$2 and m.role in ('owner','moderator')))",
-              me?.role === "admin",
-              uid,
-            )
-          ).map((r) => (
+          {!reports.length && <p>No open reports.</p>}
+          {reports.map((r) => (
             <section className="panel" key={r.id}>
-              {r.reason} · {r.body}
+              <p>
+                {r.reason} · {r.body}
+              </p>
               <div className="line">
+                <a href={"/c/" + r.slug + "/p/" + r.post_id}>
+                  View discussion →
+                </a>
                 {[
                   "resolve",
                   "remove",
@@ -1208,8 +1231,14 @@ async function PageContent({ params, searchParams }: Params) {
               </div>
             </section>
           ))}
+          {fetched.length > 50 && (
+            <a className="row" href={url + "?start=" + (offset + 50)}>
+              More reports →
+            </a>
+          )}
         </>
       );
+    }
     if (Object.hasOwn(policies, section))
       return (
         <div className="reading">
