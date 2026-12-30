@@ -9,101 +9,101 @@ importers:
   .:
     dependencies:
       '@auth/drizzle-adapter':
-        specifier: latest
+        specifier: ^1.11.3
         version: 1.11.3
       '@aws-sdk/client-s3':
-        specifier: latest
+        specifier: ^3.1190.0
         version: 3.1190.0
       '@aws-sdk/s3-request-presigner':
-        specifier: latest
+        specifier: ^3.1190.0
         version: 3.1190.0
       '@electric-sql/pglite':
-        specifier: latest
+        specifier: ^0.6.3
         version: 0.6.3
       '@fontsource-variable/inter':
-        specifier: latest
+        specifier: ^5.3.2
         version: 5.3.2
       '@fontsource-variable/space-grotesk':
-        specifier: latest
+        specifier: ^5.3.1
         version: 5.3.1
       '@fontsource/jetbrains-mono':
-        specifier: latest
+        specifier: ^5.3.1
         version: 5.3.1
       '@sentry/node':
         specifier: ^11.27.0
         version: 11.27.0
       '@tiptap/pm':
-        specifier: latest
+        specifier: ^3.35.2
         version: 3.35.2
       '@tiptap/react':
-        specifier: latest
+        specifier: ^3.35.2
         version: 3.35.2(@floating-ui/dom@1.8.0)(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tiptap/starter-kit':
-        specifier: latest
+        specifier: ^3.35.2
         version: 3.35.2
       '@upstash/redis':
-        specifier: latest
+        specifier: ^1.41.1
         version: 1.41.1
       autoprefixer:
-        specifier: latest
+        specifier: ^10.7.1
         version: 10.7.1(postcss@8.5.35)
       drizzle-orm:
-        specifier: latest
+        specifier: ^0.45.4
         version: 0.45.4(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(@upstash/redis@1.41.1)(postgres@4.3.0)
       lucide-react:
-        specifier: latest
+        specifier: ^1.92.0
         version: 1.92.0(@types/react@19.3.4)(react@19.3.1)
       next:
-        specifier: '16'
+        specifier: ^16.5.1
         version: 16.5.1(@opentelemetry/api@1.10.0)(@playwright/test@1.66.0)(@types/node@22.20.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       next-auth:
-        specifier: beta
+        specifier: 5.0.0-beta.32
         version: 5.0.0-beta.32(next@16.5.1(@opentelemetry/api@1.10.0)(@playwright/test@1.66.0)(@types/node@22.20.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       postcss:
-        specifier: latest
+        specifier: ^8.5.35
         version: 8.5.35
       postgres:
-        specifier: latest
+        specifier: ^4.3.0
         version: 4.3.0
       react:
-        specifier: '19'
+        specifier: ^19.3.1
         version: 19.3.1
       react-dom:
-        specifier: '19'
+        specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       sharp:
         specifier: ^0.35.6
         version: 0.35.6(@types/node@22.20.8)
       tailwindcss:
-        specifier: '3'
+        specifier: ^3.4.19
         version: 3.4.19
       zod:
-        specifier: latest
+        specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
       '@axe-core/playwright':
         specifier: ^4.14.1
         version: 4.14.1(playwright-core@1.66.0)
       '@playwright/test':
-        specifier: latest
+        specifier: ^1.66.0
         version: 1.66.0
       '@types/node':
-        specifier: '22'
+        specifier: ^22.20.8
         version: 22.20.8
       '@types/react':
-        specifier: '19'
+        specifier: ^19.3.4
         version: 19.3.4
       '@types/react-dom':
-        specifier: '19'
+        specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.4)
       prettier:
-        specifier: latest
+        specifier: ^3.10.3
         version: 3.10.3
       typescript:
-        specifier: '5'
+        specifier: ^5.9.3
         version: 5.9.3
       vitest:
-        specifier: latest
+        specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(jiti@1.21.7))
 
 packages:
