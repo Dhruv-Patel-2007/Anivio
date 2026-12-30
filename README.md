@@ -19,7 +19,7 @@ pnpm dev
 
 Open http://localhost:3000 and choose Sign in → Try a local account. The development preview uses temporary PostgreSQL data and a Fall 2026 sample. Artwork loads from MyAnimeList. Restarting clears local edits. For persistent PostgreSQL, export DATABASE_URL and run pnpm seed before starting. Configure OAuth and other services using .env.example.
 
-Run pnpm check, pnpm test, pnpm exec playwright test and pnpm build. See [implementation status](docs/DEVELOPMENT.md) for unfinished release gates. Ice shader and glyphs adapted from Kedhareswer Naidu’s Mosaic Prompt Template. See THIRD_PARTY_NOTICES.
+Run `pnpm check`, `pnpm test`, `pnpm build`, `pnpm budget`, and `pnpm e2e` (`scripts/check-e2e-safe.mjs` blocks runs when `DATABASE_URL` is configured). For high-traffic anonymous reads on a custom Node host, `pnpm start:readers` runs the optional coalescing reader server. See [implementation status](docs/DEVELOPMENT.md) for unfinished release gates. Ice shader and glyphs adapted from Kedhareswer Naidu’s Mosaic Prompt Template. See THIRD_PARTY_NOTICES.
 
 ## Staging and release
 
@@ -73,19 +73,19 @@ Real-time chat · Direct messages · Native payments · Video hosting · Custom 
 
 | Category | Technology |
 |---|---|
-| Framework | Next.js 16 (App Router, Cache Components) |
+| Framework | Next.js 16 (App Router, webpack) |
 | Language | TypeScript (strict mode) |
-| Styling | Tailwind CSS + shadcn/ui |
+| Styling | Tailwind CSS 3 + custom CSS variables (`src/app/style.css`, Ice theme) |
 | Database | PostgreSQL 16+ on Neon |
 | ORM | Drizzle ORM |
-| Auth | Auth.js (Google, Discord) |
+| Auth | Auth.js v5 (Google, Discord) |
 | Cache / Rate Limiting | Upstash Redis |
-| Object Storage | Cloudflare R2 |
+| Object Storage | Cloudflare R2 (deferred for live setup) |
 | Anime Metadata | Tenrai API v1 with PostgreSQL snapshots |
 | Editor | Tiptap (restricted schema) |
-| Testing | Vitest + Playwright |
-| Monitoring | Sentry |
-| Hosting | Vercel |
+| Testing | Vitest + Playwright (Chrome + axe) |
+| Monitoring | Sentry (PII-redacted) |
+| Hosting | Vercel (M9 beta); optional custom Node host (`pnpm start:readers`) on standby |
 
 ## Architecture
 
@@ -107,20 +107,20 @@ flowchart TD
 
 ## Repository Structure
 
-> [!NOTE]
-> This is the target structure.
-
 ```
 src/
-  app/           # Routes, layouts, loading/error boundaries
-  components/    # UI primitives, layout, feature components
-  modules/       # Feature modules (auth, metadata, discussions, etc.)
-  lib/           # DB client, Redis, storage, env, utils
-  styles/        # Design tokens, globals
-  test/          # Fixtures, factories, Playwright specs
-drizzle/         # SQL migrations
-scripts/         # Seed, maintenance scripts
-docs/            # Project documentation
+  app/              # Catch-all page route, API routes, layout, style.css, robots.ts, sitemap.ts, icon.svg
+  components/       # Interactive UI, Tiptap editor, directory, membership, upload, Ice visuals
+  modules/          # Domain logic (actions, composer, feed, thread, media, metadata, controls, etc.)
+  lib/              # Database client (Neon / PGlite) and Upstash Redis rate limiter
+  test/             # Vitest unit and PGlite integration tests
+  auth.ts           # Auth.js v5 configuration (Google, Discord, Drizzle adapter)
+  instrumentation.ts # Production env validation and PII-redacted Sentry hooks
+e2e/                # Playwright browser journeys (Chrome + axe)
+drizzle/            # Sequential SQL migrations (0001_core.sql - 0003_release.sql)
+scripts/            # Seed, preflight, connectivity, E2E safety guard, bundle budget, k6 load, reader server
+docs/               # Core technical, design, operations, and roadmap documentation
+vercel.json         # Daily maintenance cron schedule (03:15 UTC)
 ```
 
 ## Screenshots
@@ -130,12 +130,13 @@ The discovery Playwright test captures 320, 390, 768, 1024 and 1440px viewports 
 ## Hosted deployment prerequisites
 
 - [Node.js](https://nodejs.org/) 22+
-- [pnpm](https://pnpm.io/)
+- [pnpm](https://pnpm.io/) 12+
 - PostgreSQL 16+ (or a [Neon](https://neon.tech/) account)
 - [Upstash Redis](https://upstash.com/) account
-- [Cloudflare R2](https://www.cloudflare.com/products/r2/) account
+- [Cloudflare R2](https://www.cloudflare.com/products/r2/) account (for live image uploads)
 - Google OAuth credentials
 - Discord OAuth credentials
+- [Sentry](https://sentry.io/) DSN and an independent `CRON_SECRET` (32+ chars)
 
 ## Configuration
 
@@ -164,10 +165,17 @@ See [docs/OPERATIONS.md](docs/OPERATIONS.md) for infrastructure, CI/CD, and depl
 | [docs/DESIGN.md](docs/DESIGN.md) | Design tokens, typography, 32 component specifications, and 10 page layouts |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Security controls, QA testing suite, hosting topology, environment variables, and CI/CD |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Milestones M0–M9 task board, engineering standards, and release changelog |
+| [TEAM_HANDOVER.md](TEAM_HANDOVER.md) | Shareable team handover, M8 benchmark results, and demo steps |
+| [DONE_SO_FAR.md](DONE_SO_FAR.md) | Historical completed-work summary through the Dec 28 handover |
+| [ROHIT_NEXT_TASKS.md](ROHIT_NEXT_TASKS.md) | Remaining hosted staging and M9 launch checklist |
 
 ## Project Status
 
-Development preview. Production launch pending.
+**Local code complete through M0–M8 and M9 launch polish** (`main` @ `8880968`). Public launch is pending.
+
+- **Latest verified baseline:** `18/18` Vitest files (`74` tests), `25` isolated Chrome E2E journeys (credential-free PGlite), production build clean, `145,002 bytes` shared-route gzip estimate (under 180 KiB), live Neon + Upstash `/api/health` (`HTTP 200`, `PONG`), and Node 24 compatible GitHub Actions (`@v7`/`@v6`).
+- **Hosting plan (Option C — Hybrid):** Vercel (`pnpm start` + `vercel.json` cron) for the M9 closed beta; `pnpm start:readers` on standby for high-concurrency anonymous reads (see [docs/OPERATIONS.md](docs/OPERATIONS.md#anonymous-reader-server)).
+- **Remaining for public launch:** Vercel staging deploy (`https://`, live OAuth callbacks, daily cron, Sentry test), key rotation prior to launch, live Cloudflare R2 (`M4.7`), physical phone mobile LCP (`< 2.5s`) and screen-reader QA, isolated `k6` load test, encrypted backup restore drill, and the 50-person beta.
 
 ## Contributing
 
