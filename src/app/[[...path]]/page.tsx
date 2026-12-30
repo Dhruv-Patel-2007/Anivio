@@ -101,12 +101,12 @@ const policies: Record<string, string> = {
     "Share only content you have permission to publish. Follow community rules. Moderators may remove material that breaks these rules.",
 };
 export default async function Page(props: Params) {
-  // Send Discover's hero and posters in the first HTML. The slower trending
-  // discussions have their own boundary. Resolve route guards before HTTP 200.
+  // Send Discover and Feed content in the first HTML so mobile LCP does not wait
+  // for the poster loading skeleton swap. Resolve route guards before HTTP 200.
   const path = (await props.params).path || [];
   if (
     path.length === 0 ||
-    ["u", "anime", "mod"].includes(path[0] ?? "") ||
+    ["feed", "u", "anime", "mod"].includes(path[0] ?? "") ||
     (path[0] === "c" && ["submit", "p"].includes(path[2] ?? ""))
   )
     return PageContent(props);
@@ -171,7 +171,7 @@ async function PageContent({ params, searchParams }: Params) {
   ]);
   const unread = counts[0]?.n ?? 0;
   const byId = new Map(watch.map((w) => [w.mal_id, w]));
-  const entry = (a: Show) => byId.get(a.id);
+  const entry = (a: Pick<Show, "id">) => byId.get(a.id);
   const nav = [
     ["/", "Discover", Compass],
     ["/feed", "Feed", MessagesSquare],
@@ -276,6 +276,10 @@ async function PageContent({ params, searchParams }: Params) {
       scope.kind === "community"
         ? communities.find((x) => x.id === scope.id)
         : undefined;
+    const seasonPending =
+      scope.kind === "all" || scope.kind === "community"
+        ? catalog("season/now").catch(() => null)
+        : null;
     const { rows, previous, next, restart } = await feedPage(
       q,
       scope,
@@ -311,7 +315,9 @@ async function PageContent({ params, searchParams }: Params) {
     const ids = Array.from(
       new Set(rows.flatMap((p) => (p.is_spoiler ? [] : p.tags || []))),
     );
-    const shows = ids.length ? [...(await catalog("season/now")).items] : [];
+    const shows = ids.length
+      ? [...((await (seasonPending ?? catalog("season/now")))?.items ?? [])]
+      : [];
     const missing = ids.filter((id) => !shows.some((a) => a.id === id));
     if (missing.length) {
       const snapshots = await q(
@@ -320,10 +326,19 @@ async function PageContent({ params, searchParams }: Params) {
       );
       shows.push(...snapshots.map((r) => r.obj));
     }
+    const preview = (a: Show) => ({
+      id: a.id,
+      title: a.title,
+      image: a.image,
+      score: a.score ?? null,
+      episodes: a.episodes ?? null,
+      genres: Array.isArray(a.genres) ? a.genres : [],
+      synopsis: a.synopsis,
+    });
     const cards = rows.map((p) => {
       const dest = "/c/" + p.slug + "/p/" + p.id,
         c = communities.find((x) => x.id === p.community_id);
-      const tags = shows.filter((a) => p.tags?.includes(a.id));
+      const tags = shows.filter((a) => p.tags?.includes(a.id)).map(preview);
       return (
         <section className="panel" key={p.id}>
           <small>

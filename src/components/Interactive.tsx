@@ -334,7 +334,16 @@ export function Spoiler({ id, kind }: { id: string; kind: string }) {
     </>
   );
 }
-export function Tag({ show, entry }: { show: Show; entry?: Row }) {
+export function Tag({
+  show,
+  entry,
+}: {
+  show: Pick<
+    Show,
+    "id" | "title" | "image" | "score" | "episodes" | "genres" | "synopsis"
+  >;
+  entry?: Row;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const timer = useRef<number>(0);
   function cancel() {
