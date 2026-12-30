@@ -1016,7 +1016,7 @@ async function PageContent({ params, searchParams }: Params) {
                   activeView === "grid" ? (
                     card(a, index)
                   ) : (
-                    <div className="row" key={a.id}>
+                    <div className="row media-row" key={a.id}>
                       <Poster
                         show={artwork(a)}
                         priority={index < 2}
@@ -1405,8 +1405,10 @@ async function PageContent({ params, searchParams }: Params) {
             )}
             {top ? (
               results.map((a, index) => (
-                <div key={a.id} className="row">
-                  <span>{a.rank ? "#" + a.rank : "Unranked"}</span>
+                <div key={a.id} className="row media-row">
+                  <span className="rank">
+                    {a.rank ? "#" + a.rank : "Unranked"}
+                  </span>
                   <Poster show={artwork(a)} priority={index < 2} width={56} />
                   <a href={"/anime/" + a.id}>
                     {a.title} · ★ {a.score ?? "—"}
