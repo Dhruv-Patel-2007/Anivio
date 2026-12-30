@@ -27,10 +27,22 @@ export async function changeMembership(
   const user = await viewer();
   if (!user?.username || user.id !== expectedUser) return false;
   let ok = false;
+  let slug: string | undefined;
   await atomic(async (run) => {
     ok = await setMembership(run, user.id, community, join);
+    if (ok) {
+      const [row] = await run(
+        "select slug from communities where id=$1",
+        community,
+      );
+      slug = row?.slug;
+    }
   });
-  revalidatePath("/", "layout");
+  if (ok) {
+    revalidatePath("/communities");
+    revalidatePath("/me/settings");
+    if (slug) revalidatePath("/c/" + slug);
+  }
   return ok;
 }
 
@@ -47,27 +59,32 @@ export async function changeRole(
   const role = String(form.get("role") ?? "");
   if (!name) return "Enter a member’s username.";
   let ok = false;
+  let slug: string | undefined;
   try {
     await atomic(async (run) => {
       ok = await setCommunityRole(run, user.id, community, name, role);
+      if (ok) {
+        const [row] = await run(
+          "select slug from communities where id=$1",
+          community,
+        );
+        slug = row?.slug;
+      }
     });
   } catch {
     return "Couldn’t update this role. Try again.";
   }
   if (!ok)
     return "No change. Check the username, current role and your permissions.";
-  revalidatePath("/", "layout");
+  revalidatePath("/mod");
+  revalidatePath("/communities");
+  if (slug) revalidatePath("/c/" + slug);
   return role === "moderator"
     ? "Moderator appointed."
     : "Moderator returned to member.";
 }
 export async function reveal(kind: string, id: string) {
-  if (
-    (kind !== "post" && kind !== "comment") ||
-    typeof id !== "string" ||
-    !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)
-  )
-    return null;
+  if ((kind !== "post" && kind !== "comment") || !isUuid(id)) return null;
   const [r] = await q(
     kind === "post"
       ? "select content_text as body from visible_posts where is_spoiler and id=$1"
@@ -202,7 +219,10 @@ export async function publishPost(f: FormData) {
         "Couldn’t publish. Check community access, edit permissions, tags and attachments.",
     };
   }
-  revalidatePath("/", "layout");
+  revalidatePath("/feed");
+  revalidatePath("/c/" + encodeURIComponent(slug));
+  revalidatePath("/c/" + encodeURIComponent(slug) + "/p/" + pid);
+  if (!edit) revalidatePath("/notifications");
   return { url: "/c/" + encodeURIComponent(slug) + "/p/" + pid };
 }
 export async function act(f: FormData) {
@@ -279,7 +299,9 @@ export async function act(f: FormData) {
       const opts = { ...prefCookieOpts, maxAge: 60 * 60 * 24 * 365 };
       jar.set("pref_sort", sort, opts);
       jar.set("pref_view", view, opts);
-      revalidatePath("/", "layout");
+      revalidatePath("/me/settings");
+      revalidatePath("/feed");
+      revalidatePath("/u/" + user.username + "/watchlist");
       redirect("/me/settings?saved=1");
     }
     const age = (Date.now() - Number(new Date(user.created_at))) / 86400000;
@@ -584,7 +606,23 @@ export async function act(f: FormData) {
     if ((e as { digest?: string }).digest?.startsWith("NEXT_REDIRECT")) throw e;
     redirect("/problem?back=" + encodeURIComponent(back));
   }
-  revalidatePath("/", "layout");
+  if (deletedAccount || op === "ban") {
+    revalidatePath("/", "layout");
+  } else {
+    const cleanBack = back.split("?")[0].split("#")[0];
+    if (cleanBack.startsWith("/")) revalidatePath(cleanBack);
+    if (op === "read") {
+      revalidatePath("/notifications");
+    } else if (op === "episode") {
+      revalidatePath("/anime/" + id);
+      revalidatePath("/anime/" + id + "/episodes/" + v("n"));
+    } else {
+      revalidatePath("/feed");
+      if (["comment", "resolve", "remove"].includes(op))
+        revalidatePath("/notifications");
+      if (["report", "resolve", "remove"].includes(op)) revalidatePath("/mod");
+    }
+  }
   if (to) redirect(to);
 }
 import sample from "./metadata/sample.json";
@@ -626,6 +664,8 @@ export async function save(
       score,
     );
   }
-  revalidatePath("/", "layout");
+  revalidatePath("/u/" + user.username + "/watchlist");
+  revalidatePath("/anime/" + id);
+  revalidatePath("/me/settings");
   return "ok";
 }
