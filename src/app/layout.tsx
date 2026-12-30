@@ -1,6 +1,5 @@
 import "@fontsource-variable/inter/index.css";
 import "@fontsource-variable/space-grotesk/index.css";
-import "@fontsource/jetbrains-mono/400.css";
 import "./style.css";
 export const metadata = {
   metadataBase: new URL(
