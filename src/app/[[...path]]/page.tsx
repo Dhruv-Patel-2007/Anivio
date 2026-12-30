@@ -1049,7 +1049,7 @@ async function PageContent({ params, searchParams }: Params) {
           <h2>Posts</h2>
           {await posts({ kind: "author", id: u.id })}
           <h2>Comments</h2>
-          {await comments("author_id=$1", u.id)}
+          {await comments("c.author_id=$1", u.id)}
         </>
       );
     }
@@ -1216,19 +1216,31 @@ async function PageContent({ params, searchParams }: Params) {
     }
     if (url === "/mod/log") {
       if (me?.role !== "admin") notFound();
+      const offset = Math.min(
+        100000,
+        Math.max(0, Math.trunc(Number(s.start) || 0)),
+      );
+      const fetched = await q(
+        "select a.id,a.action,a.metadata,a.created_at,u.username from audit_log a left join users u on u.id=a.actor_id order by a.created_at desc, a.id desc limit 51 offset $1",
+        offset,
+      );
+      const events = fetched.slice(0, 50);
       return (
         <>
           <h1>Moderation history</h1>
-          {(
-            await q(
-              "select action,metadata,created_at from audit_log order by created_at desc limit 100",
-            )
-          ).map((item, i) => (
-            <p key={i}>
-              {new Date(item.created_at).toISOString()} · {item.action} ·{" "}
+          {!events.length && <p>No moderation events yet.</p>}
+          {events.map((item) => (
+            <p key={item.id}>
+              {new Date(item.created_at).toISOString()} ·{" "}
+              {item.username || "[deleted]"} · {item.action} ·{" "}
               {item.metadata?.id}
             </p>
           ))}
+          {fetched.length > 50 && (
+            <a className="row" href={url + "?start=" + (offset + 50)}>
+              Older events →
+            </a>
+          )}
         </>
       );
     }
@@ -1326,7 +1338,7 @@ async function PageContent({ params, searchParams }: Params) {
           await posts({ kind: "search", query })
         ) : search && s.tab === "Comments" ? (
           await comments(
-            "not is_spoiler and strpos(lower(content),lower($1))>0",
+            "not c.is_spoiler and strpos(lower(c.content),lower($1))>0",
             query,
           )
         ) : (
@@ -1456,14 +1468,54 @@ async function PageContent({ params, searchParams }: Params) {
     );
   }
   async function comments(where: string, arg: string) {
+    const offset = Math.min(
+      100000,
+      Math.max(0, Math.trunc(Number(s.commentStart) || 0)),
+    );
+    const fetched = await q(
+      "select c.id,c.post_id,c.is_spoiler,c.created_at,p.slug,case when not c.is_spoiler then c.content end content from visible_comments c join visible_posts p on p.id=c.post_id where " +
+        where +
+        " order by c.created_at desc, c.id desc limit 51 offset $2",
+      arg,
+      offset,
+    );
+    const items = fetched.slice(0, 50);
+    if (!items.length) return <p>No comments yet.</p>;
     return (
-      await q(
-        "select id,is_spoiler,case when not is_spoiler then content end content from visible_comments where " +
-          where +
-          " order by created_at desc limit 50",
-        arg,
-      )
-    ).map((r) => <p key={r.id}>{r.is_spoiler ? "[Spoiler]" : r.content}</p>);
+      <>
+        {items.map((r) => (
+          <a
+            className="row"
+            key={r.id}
+            href={"/c/" + r.slug + "/p/" + r.post_id}
+          >
+            <span>
+              <small>
+                c/{r.slug} ·{" "}
+                {new Date(r.created_at).toLocaleDateString("en-GB")}
+              </small>
+              <br />
+              {r.is_spoiler ? "[Spoiler]" : r.content}
+            </span>
+          </a>
+        ))}
+        {fetched.length > 50 && (
+          <a
+            className="row"
+            href={
+              url +
+              "?" +
+              new URLSearchParams({
+                ...s,
+                commentStart: String(offset + 50),
+              })
+            }
+          >
+            Older comments →
+          </a>
+        )}
+      </>
+    );
   }
   return (
     <>

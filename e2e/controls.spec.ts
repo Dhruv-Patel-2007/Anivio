@@ -97,7 +97,8 @@ test("lock blocks replies and author edits, while owner retains edit and pin con
   await outsider.page.goto(
     `/search?q=${encodeURIComponent(secretComment)}&tab=Comments`,
   );
-  await expect(outsider.page.locator("main p")).toHaveCount(0);
+  await expect(outsider.page.getByText("No comments yet.")).toBeVisible();
+  await expect(outsider.page.locator("main a.row")).toHaveCount(0);
 
   // Wildcard % search in Comments does not return arbitrary comments
   await outsider.page.goto("/search?q=%25&tab=Comments");
